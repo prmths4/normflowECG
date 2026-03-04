@@ -1,1 +1,3 @@
+\.*
+!.gitignore
 ptb-xl_plus/
