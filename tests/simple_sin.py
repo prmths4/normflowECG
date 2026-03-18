@@ -31,7 +31,7 @@ for i in range(num_layers):
     # Add flow layer
     flows.append(nf.flows.AffineCouplingBlock(param_map, split_mode="channel"))
     # Swap dimensions
-    flows.append(nf.flows.Permute(int(DIM / 2), mode="checkerboard"))
+    flows.append(nf.flows.Permute(int(DIM)))
 
 # Construct flow model
 model = nf.NormalizingFlow(base, flows)
