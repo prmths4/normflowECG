@@ -1,3 +1,4 @@
 \.*
 !.gitignore
-ptb-xl_plus/
+ptbxlplus/
+/tests/img
