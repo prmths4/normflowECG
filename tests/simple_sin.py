@@ -1,6 +1,4 @@
-from numpy.random import randint
 import torch
-import os
 import numpy as np
 import normflows as nf
 from matplotlib import pyplot as plt
@@ -13,7 +11,7 @@ def scaled_sin(x, a, b):
     return np.sin(x * a + b)
 
 
-current_dir = os.getcwd()
+current_dir = '/home/user/tests/'
 
 # base distribution
 base = nf.distributions.base.DiagGaussian(DIM)

@@ -83,9 +83,8 @@ def train_model(model, x, y, max_iter, show_iter=0):
             model.train()
     return loss_hist
 
-
 if __name__ == "__main__":
-    current_dir = os.getcwd()
+    current_dir = "/home/user/tests"
     model = gen_cond_flow(LAYERS, WIDTH)
     model = model.to(DEVICE)
 
