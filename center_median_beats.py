@@ -5,6 +5,7 @@ import numpy as np
 from tqdm import tqdm
 import pandas as pd
 import ast
+import ecg_plot
 
 
 # CONST
@@ -52,7 +53,7 @@ mi_or_norm = statements[
 
 # %%
 ids = mi_or_norm["ecg_id"].sample(frac=1, random_state=42)
-
+skipped = 0
 for n, ecg_id in tqdm(enumerate(ids)):
     subfolder = "training/" if n < len(ids) * SPLIT else "test/"
     rec = wfdb.io.rdrecord(
@@ -64,9 +65,14 @@ for n, ecg_id in tqdm(enumerate(ids)):
     ]
     peak = np.argmax(distance)
     signal = rec.p_signal[peak - PRE_P : peak + POST_P, :] / 1000
+    if signal.shape != (270,12):
+        skipped+=1
+        continue
     np.savetxt(
         OUT + subfolder + rec.record_name,
         signal,
         delimiter=",",
         header=",".join(rec.sig_name),
     )
+print(f'skipped {skipped} ecgs')
+# %%
