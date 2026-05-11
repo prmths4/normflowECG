@@ -9,6 +9,7 @@ from tqdm import tqdm
 import normflows as nf
 from matplotlib import pyplot as plt
 import torch.nn.functional as F
+from torchvision.transforms import v2
 from torch.utils.data import Dataset, DataLoader, random_split
 from torchinfo import summary
 
@@ -17,6 +18,8 @@ CMB = "/home/user/centered_mb/test/"
 ST = "/home/user/centered_mb/statements.csv"
 WD = "/home/user/tests/"
 DIM = (12, 270)
+BATCH_SIZE = 256
+NOISE_VAR = 0.1
 
 
 # %% LOAD DATASET
@@ -32,6 +35,7 @@ DIM = (12, 270)
 
 
 # %% Dataset
+torch.cuda.manual_seed_all(42)
 class ECGDataset(Dataset):
     def __init__(self, data_folder, statements, transform=None):
         self.statements = pd.read_csv(statements, sep=",")
@@ -76,17 +80,22 @@ class ChannelNormalize:
         self.std = torch.as_tensor(std).view(-1,1)
     def __call__(self, x):
         return (x-self.mean.to(x.device)) / self.std.to(x.device)
-    
-train_ds.transform = ChannelNormalize(mean,std)
+class GaussianNoise:
+    def __init__(self,var):
+        self.var = var
+    def ___call__(self, x):
+        return x + (self.var**0.5)*torch.randn_like(x)
+train_ds, val_ds = random_split(train_ds, [0.8,0.2])
+train_ds.transform = v2.Compose([ChannelNormalize(mean,std), GaussianNoise(NOISE_VAR)])
+val_ds.transform = ChannelNormalize(mean,std)
 
 # %% DataLoader
-train_ds, val_ds = random_split(train_ds, [0.8,0.2])
 v = []
 for x,_ in val_ds:
     v.append(x.unsqueeze(0))
 val_ds = torch.cat(v, dim=0)
 
-train_dl = DataLoader(train_ds, batch_size=32, shuffle=True)
+train_dl = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True)
 
 sig, lbl = next(iter(train_dl))
 for idx in range(10):
@@ -97,8 +106,7 @@ plt.show()
 
 
 # %% MODEL
-DEPTH_NF = 30
-WIDTH_NN = DIM[1]*3
+DEPTH_NF = 32
 base = nf.distributions.base.DiagGaussian(DIM)#, trainable=False)
 
 
@@ -115,75 +123,55 @@ class FlattenedMLP(torch.nn.Module):
         return output
 
 class CustomCNN(torch.nn.Module):
-    def __init__(self,mode, init_zeros=True):
+    def __init__(self,mode):
         super().__init__()
-        self.conv1 = nn.Conv2d(1, 6, kernel_size=(3,5), padding=(1,2))
-        self.conv2 = nn.Conv2d(6,6, kernel_size=(3,5), padding=(1,2))
-        self.pool1 = nn.AvgPool2d(2,2)
-        self.conv3 = nn.Conv2d(6,12, kernel_size=(3,5), padding=(1,2))
-        #self.conv4 = nf.nn.Conv2d(12,12, kernel_size=(3,5), padding=(1,2))
-        self.pool2 = nn.AvgPool2d(2,2)
-        if(mode == "channel"):
-            self.fc1   = nn.Linear(804,DIM[0]*DIM[1])
-        if(mode=="checkerboard"):
-            self.fc1   = nn.Linear(1188,DIM[0]*DIM[1])
+        if(mode=='channel'):
+            ch = 6
+        elif(mode == "checkerboard"):
+            ch = 12
+        else:
+            raise NameError
+        self.conv1 = nn.Conv1d(ch, 12, 3, stride=2)
+        self.conv2 = nn.Conv1d(12,24, 3, stride=2)
+        self.conv3 = nn.Conv1d(24,48, 3, stride=2)
+        self.conv_t1 = nn.ConvTranspose1d(48,24,3,stride=2)
+        self.conv_t2 = nn.ConvTranspose1d(24,12,3,stride=2)
+        self.conv_t3 = nn.ConvTranspose1d(12,ch*2,3,stride=2)
+        self.relu = nn.ReLU()
         self.tanh = nn.Tanh()
-        #self.fc2   = nf.nn.Linear(DIM[0]*DIM[1], DIM[0]*DIM[1])
-        if(init_zeros):
-            nn.init.zeros_(self.fc1.weight)
-            nn.init.zeros_(self.fc1.bias)
 
     def forward(self, x):
-        batch_size,d0,d1 = x.shape
-        x = x.unsqueeze(1) # add channel dimension
-        x = F.relu(self.conv1(x))
-        x = F.relu(self.conv2(x))
-        x = self.pool1(x)
-        x = F.relu(self.conv3(x))
-        #x = F.relu(self.conv4(x))
-        x = self.pool2(x)
-        x = x.flatten(start_dim=1)
-        x = self.fc1(x)
-        x = self.tanh(x) # equal to output_fn = "tanh"
-        #x = F.relu(self.fc1(x))
-        #x = self.fc2(x)
-        x= x.reshape(batch_size, d0*2, d1)
+        x = self.relu(self.conv1(x))
+        x = self.relu(self.conv2(x))
+        x = self.relu(self.conv3(x))
+        #print(x.shape)
+        x = self.relu(self.conv_t1(x))
+        x = self.relu(self.conv_t2(x))
+        x = self.tanh(self.conv_t3(x))
         return x
-        
+
 net_type = 'cnn'
 flows = []
 for f in range(DEPTH_NF):
-    if net_type == 'mlp':
-        param_map = FlattenedMLP(
-            layers=[(DIM[0] * DIM[1]) // 2, WIDTH_NN, WIDTH_NN, DIM[0] * DIM[1]],
-            init_zeros=True,
-            output_fn="tanh",
-        )
-    elif net_type == 'cnn':
-        if(f%2==0):
-            param_map = CustomCNN(mode="channel")
-        else:
-            param_map = CustomCNN(mode="checkerboard")
-        #param_map.forward(torch.zeros(64,DIM[0]//2,DIM[1]))
-        #nf.nn.init.zeros_(param_map.fc1.weight)
-        #nf.nn.init.zeros_(param_map.fc2.weight)
-        #nf.nn.init.zeros_(param_map.fc1.bias)
-        #nf.nn.init.zeros_(param_map.fc2.bias)
-    else:
-        raise NotImplementedError
-    # Add flow layer
-    if(f%2==0):
+    #nf.flows.GlowBlock()
+    if(f%2==10):
+        param_map = CustomCNN(mode="channel")
         flows.append(nf.flows.AffineCouplingBlock(param_map, split_mode="channel"))
     else:
+        param_map = CustomCNN(mode="checkerboard")
         flows.append(nf.flows.AffineCouplingBlock(param_map, split_mode="checkerboard"))
     # Swap dimensions
     flows.append(nf.flows.Permute(DIM[0] * DIM[1], mode="swap"))
+    #flows.append(nf.flows.Invertible1x1Conv(12))
+    flows.append(nf.flows.ActNorm(DIM)) #actnorm requires a bigger batch size in order to work poperly
+
 
 model = nf.NormalizingFlow(base, flows)
 summary(model, (64, DIM[0], DIM[1]))
 
 # %% TRAINING
-epochs = 500
+torch.cuda.manual_seed_all(42)
+epochs = 250
 show_epoch = epochs / 50
 
 loss_hist = np.array([])
@@ -193,7 +181,7 @@ model = model.to(device)
 val_ds = val_ds.to(device)
 print(torch.cuda.memory_summary(device=0, abbreviated=True))
 # %%
-optimizer = torch.optim.Adam(model.parameters(), lr=3e-3, weight_decay=1e-5)
+optimizer = torch.optim.Adam(model.parameters(), lr=6e-4, weight_decay=1e-5)
 #optimizer = torch.optim.SGD(model.parameters(), lr=6e-4, weight_decay=1e-6)
 for epoch in (pbar := tqdm(range(epochs))):
     optimizer.zero_grad()
@@ -215,7 +203,7 @@ for epoch in (pbar := tqdm(range(epochs))):
         acc_loss += loss.detach().to("cpu").data.numpy()
         
     # Append loss
-    loss_hist = np.append(loss_hist, acc_loss)
+    loss_hist = np.append(loss_hist, acc_loss/b_num)
 
     # evaluation and plot
     model.eval()
@@ -233,16 +221,17 @@ for epoch in (pbar := tqdm(range(epochs))):
             plt.show()
     
     model.train()
+#loss_hist = loss_hist/64
 #%%
 # Plot loss
 #tmp = loss_hist
-#loss_hist = loss_hist/64
 print(loss_hist)
 # plt.figure(figsize=(10, 10))
 #plt.yscale('log')
+plt.title(f"batch size:{BATCH_SIZE}, gaussian noise var 0.1")
 plt.plot(loss_hist, label="train loss")
 plt.plot(val_loss_hist, label="val loss")
-#plt.ylim(-10000, 100000)
+#plt.ylim(-10000, 10000)
 plt.legend()
 plt.show()
 
