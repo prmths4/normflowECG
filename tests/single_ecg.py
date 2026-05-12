@@ -123,7 +123,7 @@ class FlattenedMLP(torch.nn.Module):
         return output
 
 class CustomCNN(torch.nn.Module):
-    def __init__(self,mode):
+    def __init__(self,mode,f_act=nn.ReLU,f_out=nn.Tanh):
         super().__init__()
         if(mode=='channel'):
             ch = 6
@@ -135,26 +135,29 @@ class CustomCNN(torch.nn.Module):
         self.conv2 = nn.Conv1d(12,24, 3, stride=2)
         self.conv3 = nn.Conv1d(24,48, 3, stride=2)
         self.conv_t1 = nn.ConvTranspose1d(48,24,3,stride=2)
-        self.conv_t2 = nn.ConvTranspose1d(24,12,3,stride=2)
-        self.conv_t3 = nn.ConvTranspose1d(12,ch*2,3,stride=2)
-        self.relu = nn.ReLU()
-        self.tanh = nn.Tanh()
+        if(mode =='checkerboard'):
+            self.conv_t2 = nn.ConvTranspose1d(24,12,3,stride=2)
+            self.conv_t3 = nn.ConvTranspose1d(12,ch*2,3,stride=2)
+        if(mode=='channel'):
+            self.conv_t2 = nn.ConvTranspose1d(24,12,5,stride=2)
+            self.conv_t3 = nn.ConvTranspose1d(12,ch*2,6,stride=2)
+        self.f_act = f_act() # default ReLU()
+        self.f_out = f_out() # default Tanh()
 
     def forward(self, x):
-        x = self.relu(self.conv1(x))
-        x = self.relu(self.conv2(x))
-        x = self.relu(self.conv3(x))
-        #print(x.shape)
-        x = self.relu(self.conv_t1(x))
-        x = self.relu(self.conv_t2(x))
-        x = self.tanh(self.conv_t3(x))
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.f_act(self.conv3(x))
+        x = self.f_act(self.conv_t1(x))
+        x = self.f_act(self.conv_t2(x))
+        x = self.f_out(self.conv_t3(x))
         return x
 
 net_type = 'cnn'
 flows = []
 for f in range(DEPTH_NF):
     #nf.flows.GlowBlock()
-    if(f%2==10):
+    if(f%2==0):
         param_map = CustomCNN(mode="channel")
         flows.append(nf.flows.AffineCouplingBlock(param_map, split_mode="channel"))
     else:
@@ -181,7 +184,7 @@ model = model.to(device)
 val_ds = val_ds.to(device)
 print(torch.cuda.memory_summary(device=0, abbreviated=True))
 # %%
-optimizer = torch.optim.Adam(model.parameters(), lr=6e-4, weight_decay=1e-5)
+optimizer = torch.optim.Adam(model.parameters(), lr=2e-4, weight_decay=1e-5)
 #optimizer = torch.optim.SGD(model.parameters(), lr=6e-4, weight_decay=1e-6)
 for epoch in (pbar := tqdm(range(epochs))):
     optimizer.zero_grad()
@@ -228,7 +231,7 @@ for epoch in (pbar := tqdm(range(epochs))):
 print(loss_hist)
 # plt.figure(figsize=(10, 10))
 #plt.yscale('log')
-plt.title(f"batch size:{BATCH_SIZE}, gaussian noise var 0.1")
+plt.title(f"net depth {DEPTH_NF}\nbatch size:{BATCH_SIZE}\n gaussian noise var {NOISE_VAR}")
 plt.plot(loss_hist, label="train loss")
 plt.plot(val_loss_hist, label="val loss")
 #plt.ylim(-10000, 10000)
