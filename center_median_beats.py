@@ -1,6 +1,8 @@
 # %%
 import wfdb
+from wfdb import processing
 import math
+from scipy import signal
 import numpy as np
 from tqdm import tqdm
 import pandas as pd
@@ -10,10 +12,15 @@ import ecg_plot
 
 # CONST
 ROOT = "ptbxlplus/"
-OUT = "centered_mb/"
+OUT = "centered_mb_normal_100hz/"
+TYPE = 'normal' #'mi', 'all'
 SPLIT = 0.8  # 80% train 20% test
-PRE_P = 70  # num samples before peak
-POST_P = 200  # num samples after peak
+PRE_MS = 50 # milliseconds before peak
+POST_MS = 350 # milliseconds after
+SF = 500
+SF_OUT = 100# output sample frequency
+PRE_P = (PRE_MS*SF)//1000  # num samples before peak
+POST_P = (POST_MS*SF)//1000  # num samples after peak
 DIM = PRE_P + POST_P
 MI_CODE = 4329847
 NORM_CODE = 4065279
@@ -21,8 +28,8 @@ NORM_CODE = 4065279
 
 # %%
 statements = pd.read_csv(ROOT + "labels/ptbxl_statements.csv", sep=",")
-#print(statements.head())
 
+#%%
 st_mi = statements[
     [
         sum([code == MI_CODE for (code, _) in s]) > 0
@@ -39,9 +46,15 @@ st_mi = st_mi[['ecg_id']]
 st_mi['statement'] = ["MI"]*len(st_mi)
 st_norm = st_norm[['ecg_id']]
 st_norm['statement'] = ["NORM"]*len(st_norm)
-mi_or_norm = pd.concat([st_mi,st_norm],ignore_index=True)
-mi_or_norm.to_csv(OUT + "statements.csv", index=False)
-mi_or_norm.sample(frac=1, random_state=42).head()
+if(TYPE=='normal'):
+    st_final = st_norm
+if(TYPE=='all'):
+    st_final = pd.concat([st_mi,st_norm],ignore_index=True)
+if(TYPE=='mi'):
+    st_final = st_mi
+
+st_final.to_csv(OUT + "statements.csv", index=False)
+st_final.sample(frac=1, random_state=42).head()
 """
 mi_or_norm = statements[
     [
@@ -52,25 +65,33 @@ mi_or_norm = statements[
 """
 
 # %%
-ids = mi_or_norm["ecg_id"].sample(frac=1, random_state=42)
+ids = st_final["ecg_id"].sample(frac=1, random_state=42)
 skipped = 0
 for n, ecg_id in tqdm(enumerate(ids)):
     subfolder = "training/" if n < len(ids) * SPLIT else "test/"
     rec = wfdb.io.rdrecord(
         f"{ROOT}median_beats/unig/{(ecg_id // 1000) * 1000:05d}/{ecg_id:06d}_medians"
     )
+    # filter signal
+    b, a = signal.butter(4, [0.5, 50], btype='band', fs=SF)
+    filtered = signal.filtfilt(b, a, rec.p_signal, axis=0)
+    # find peaks
     distance = [
-        math.sqrt(sum([rec.p_signal[i, l] ** 2 for l in range(rec.n_sig)]))
+        math.sqrt(sum([filtered[i, l] ** 2 for l in range(rec.n_sig)]))
         for i in range(rec.sig_len)
     ]
     peak = np.argmax(distance)
-    signal = rec.p_signal[peak - PRE_P : peak + POST_P, :] / 1000
-    if signal.shape != (270,12):
-        skipped+=1
+    # check and cut signal
+    if(rec.n_sig != 12 or peak-PRE_P<0 or peak+POST_P>len(rec.p_signal[:,0])):
+        skipped += 1
         continue
+    sig = filtered[peak - PRE_P : peak + POST_P, :] / 1000
+    # resample to SF_OUT and save
+    sig = np.array([wfdb.processing.resample_sig(s,SF,SF_OUT)[0] for s in sig.T]).T
+    assert(sig.shape == (40,12))
     np.savetxt(
         OUT + subfolder + rec.record_name,
-        signal,
+        sig,
         delimiter=",",
         header=",".join(rec.sig_name),
     )
