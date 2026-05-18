@@ -11,19 +11,19 @@ import ecg_plot
 
 
 # CONST
-ROOT = "ptbxlplus/"
-OUT = "centered_mb_normal_100hz/"
 TYPE = 'normal' #'mi', 'all'
 SPLIT = 0.8  # 80% train 20% test
 PRE_MS = 50 # milliseconds before peak
 POST_MS = 350 # milliseconds after
 SF = 500
-SF_OUT = 100# output sample frequency
+SF_OUT = 250# output sample frequency
 PRE_P = (PRE_MS*SF)//1000  # num samples before peak
 POST_P = (POST_MS*SF)//1000  # num samples after peak
 DIM = PRE_P + POST_P
 MI_CODE = 4329847
 NORM_CODE = 4065279
+ROOT = "ptbxlplus/"
+OUT = f"centered_mb_{TYPE}_{SF_OUT}hz/"
 
 
 # %%
