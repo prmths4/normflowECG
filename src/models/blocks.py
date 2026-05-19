@@ -86,9 +86,9 @@ class SimpleConvBlock(torch.nn.Module):
             raise NameError
 
         self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
-        self.conv2 = nn.Conv1d(24,24,3,padding=1)
-        self.cont3 = nn.Conv1d(24,12,3,padding=1)
-        self.conv3 = nn.Conv1d(12,ch*2,3,padding=1)
+        self.conv2 = nn.Conv1d(12,24,3,padding=1)
+        self.conv3 = nn.Conv1d(24,24,3,padding=1)
+        self.conv4 = nn.Conv1d(24,ch*2,3,padding=1)
         self.f_act = f_act()
         self.f_out = f_out()
     def forward(self,x):
