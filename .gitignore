@@ -1,5 +1,6 @@
 \.*
 !.gitignore
-ptbxlplus/
-centered_mb/
-/tests/img
+data/*
+src/tests/*/
+**/__pycache__
+**/__init__.py
