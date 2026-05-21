@@ -1,9 +1,11 @@
+import time
 import torch
 import numpy as np
 from tqdm import tqdm
 from matplotlib import pyplot as plt
 
 def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE):
+    start_time = time.time()
     show_epoch = epochs//n_show
     model = model.to(device)
     print(torch.cuda.memory_summary(device=0, abbreviated=True))
@@ -40,7 +42,7 @@ def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show
             batch = batch.to(device)
             acc_val_loss += model.forward_kld(batch).detach().to("cpu").data.numpy()
 
-        val_loss_hist = np.append(val_loss_hist, acc_loss/b_num)
+        val_loss_hist = np.append(val_loss_hist, acc_val_loss/bnum)
         # Plot samples from learned distribution
         if show_epoch > 0 and (epoch + 1) % show_epoch == 0 and INTERACTIVE:
             with torch.no_grad():
@@ -48,8 +50,6 @@ def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show
                 sampled, _ = model.sample(n_samp)
                 plt.plot(sampled[:, 0, :].cpu().numpy().T)
                 plt.show()
-                    #plt.savefig(f"{WD}/img/batch_{it + 1}.png")
-                    #plt.clf()
         
         model.train()
-    return loss_hist, val_loss_hist
+    return loss_hist, val_loss_hist, time.time()-start_time
