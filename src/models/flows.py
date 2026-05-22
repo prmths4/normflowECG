@@ -1,5 +1,5 @@
 import normflows as nf
-from src.models.blocks import Inv1x1Conv1D, AlternativeConvBlock, ConvConvTBlock, FullyConnectedConvBlock, SimpleConvBlock, SimpleMLP
+from src.models.blocks import Inv1x1Conv1D, AlternativeConvBlock, ConvConvTBlock, FullyConnectedConvBlock, SimpleConvBlock, SimpleMLP, BatchNormConvBlock
 
 def get_pmap(type,dim,mode):
     match type:
@@ -11,6 +11,8 @@ def get_pmap(type,dim,mode):
             return SimpleMLP(dim)
         case 'ConvConvTBlock':
             return ConvConvTBlock(mode)
+        case 'BatchNormConvBlock':
+            return BatchNormConvBlock(mode)
         case 'AlternativeConvBlock':
             return AlternativeConvBlock()
         case _:
