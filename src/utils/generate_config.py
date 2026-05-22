@@ -5,6 +5,7 @@ import configparser
 
 def generate_config(logfile,experiment_id,output_file, defaultconfig=None):
     df = pd.read_csv(logfile)
+    df.fillna('')
     config = configparser.ConfigParser()
     if(defaultconfig):
         config.read(defaultconfig)
