@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 
 class DuplicateException(Exception):
     pass
@@ -19,18 +20,22 @@ class Logger():
             # this is to guarantee compatibility with the old file
             self.logged_configs = [el for el in list(df.columns) if "." in el]
             lc = [x for x in self.logged_configs if x != "out.ExperimentNotes"]
-            print(lc)
-            # logged_values.remove(logged_values)
-            # print(logged_values)
+
             self.experiment_number = last_exp + 1
             values = [
-                type(df.iloc[0][colname])(self.config.get(*colname.split(".")))
-                for colname in lc
+                type(df.iloc[0][colname])(self.config.get(*colname.split("."))) 
+                if not isinstance(np.bool(True),type(df.iloc[0][colname]))
+                else np.bool(self.config.getboolean(*colname.split('.')))
+                for colname in lc 
             ]
-            # print(df[logged_values])
-            # print(df[logged_values].isin(values).all(axis=1))
-            if self.skip_dup and df[lc].isin(values).all(axis=1).any():
-                print("duplicate experiment")
+            #print('value from self.config.get'self.config.get('flow','trainablebasedistribution'))
+            #print('value from df',df[df['ExperimentNumber']==8]['flow.trainablebasedistribution'])
+            #print(values)
+
+            #print(df[df['ExperimentNumber']==8][lc].eq(values).sum())
+            #print(df[logged_values].isin(values).all(axis=1).sum())
+            match = df[lc].eq(values).all(axis=1).any()
+            if self.skip_dup and match:    
                 raise DuplicateException
             #self.logged_configs = ['out.ExperimentNotes'] + self.logged_configs
 
