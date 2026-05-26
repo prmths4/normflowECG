@@ -29,7 +29,7 @@ if __name__ == '__main__':
         out_file = sys.argv[3]
         generate_config(logfile,exp_num,out_file)
     else:
-        print('generate_config expects exactly 2 arguments but {len(sys.argv)-1} were given\n correct usage: python generate_config.py <experiment_id> <out_file_path>')
+        print('generate_config expects exactly 3 arguments but {len(sys.argv)-1} were given\n correct usage: python generate_config.py <log_file_path> <experiment_id> <out_file_path>')
         exit()
 
 # %%
