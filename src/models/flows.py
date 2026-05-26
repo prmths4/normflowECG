@@ -19,6 +19,10 @@ def get_pmap(type,dim,mode):
             return DoubleBatchNormConvBlock(mode)
         case 'SingleBatchNormConvBlock':
             return SingleBatchNormConvBlock(mode)
+        case 'SingleBatchNormFCCBlock':
+            return SingleBatchNormFCCBlock(dim)
+        case 'FullBatchNormFCCBlock':
+            return FullBatchNormFCCBlock(dim)
         case _:
             raise NotImplementedError
 

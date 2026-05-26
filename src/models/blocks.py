@@ -216,3 +216,59 @@ class BatchNormConvBlock(torch.nn.Module):
         x = self.bn2(x)
         x = self.f_out(self.conv4(x))
         return x
+
+class SingleBatchNormFCCBlock(torch.nn.Module):
+    def __init__(self, dim, f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+    
+        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(12,12,3,padding=1)
+        self.conv3 = nn.Conv1d(12,12,3,padding=1)
+        self.bn = nn.LazyBatchNorm1d()
+        self.fc1 = nn.LazyLinear(2*dim[0]*dim[1])
+        self.fc2 = nn.Linear(2*dim[0]*dim[1], dim[0]*dim[1])
+        nn.init.zeros_(self.fc2.weight)
+        nn.init.zeros_(self.fc2.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    
+    def forward(self,x):
+        bs,d0,d1 = x.shape
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.conv3(x)
+        x = x.flatten(start_dim=1)
+        x = self.f_act(self.bn(x))
+        x = self.f_act(self.fc1(x))
+        x = self.f_out(self.fc2(x))
+        x = x.reshape(bs,d0*2,d1)
+        return x
+
+class FullBatchNormFCCBlock(torch.nn.Module):
+    def __init__(self, dim, f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+    
+        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(12,12,3,padding=1)
+        self.conv3 = nn.Conv1d(12,12,3,padding=1)
+        self.bn = nn.LazyBatchNorm1d()
+        self.fc1 = nn.LazyLinear(2*dim[0]*dim[1])
+        self.bn1 = nn.LazyBatchNorm1d()
+        self.fc2 = nn.Linear(2*dim[0]*dim[1], dim[0]*dim[1])
+        self.bn2 = nn.LazyBatchNorm1d()
+        nn.init.zeros_(self.fc2.weight)
+        nn.init.zeros_(self.fc2.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    
+    def forward(self,x):
+        bs,d0,d1 = x.shape
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.conv3(x)
+        x = x.flatten(start_dim=1)
+        x = self.f_act(self.bn(x))
+        x = self.f_act(self.bn1(self.fc1(x)))
+        x = self.f_out(self.bn2(self.fc2(x)))
+        x = x.reshape(bs,d0*2,d1)
+        return x
