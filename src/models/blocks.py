@@ -141,7 +141,55 @@ class FullyConnectedConvBlock(torch.nn.Module):
         x = self.f_out(self.fc2(x))
         x = x.reshape(bs,d0*2,d1)
         return x
+class SingleBatchNormConvBlock(torch.nn.Module):
+    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+        if(mode=='channel'):
+            ch = 6
+        elif(mode == "checkerboard"):
+            ch = 12
+        else:
+            raise NameError
 
+        self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(12,24,3,padding=1)
+        self.bn = nn.LazyBatchNorm1d()
+        self.conv3 = nn.Conv1d(24,24,3,padding=1)
+        self.conv4 = nn.Conv1d(24,ch*2,3,padding=1)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x):
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.bn(self.conv2(x)))
+        x = self.f_act(self.conv3(x))
+        x = self.f_out(self.conv4(x))
+        return x
+    
+class DoubleBatchNormConvBlock(torch.nn.Module):
+    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+        if(mode=='channel'):
+            ch = 6
+        elif(mode == "checkerboard"):
+            ch = 12
+        else:
+            raise NameError
+
+        self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(12,24,3,padding=1)
+        self.bn = nn.LazyBatchNorm1d()
+        self.conv3 = nn.Conv1d(24,24,3,padding=1)
+        self.bn2 = nn.LazyBatchNorm1d()
+        self.conv4 = nn.Conv1d(24,ch*2,3,padding=1)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x):
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.bn(self.conv2(x)))
+        x = self.f_act(self.bn2(self.conv3(x)))
+        x = self.f_out(self.conv4(x))
+        return x
+    
 class BatchNormConvBlock(torch.nn.Module):
     def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
