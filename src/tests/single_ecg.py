@@ -1,5 +1,6 @@
 # %% imports
-import sys
+import sys, os
+sys.path.insert(0, os.path.abspath("src"))
 import torch
 import random
 import numpy as np
@@ -15,12 +16,14 @@ from src.utils.logger import Logger
 
 
 defaultconfig = "/home/user/config/default.ini"
+customconfig = '/home/user/src/tests/test500.ini'
 config = configparser.ConfigParser()
-if len(sys.argv) > 1:
+if len(sys.argv) > 1 and 'ipykernel' not in sys.argv[0]:
     config.read([defaultconfig, sys.argv[1]])
     INTERACTIVE = False
 else:
-    config.read([defaultconfig])
+    config.read([defaultconfig, customconfig])
+    #config['out']['SkipDuplicates'] = 'False'
     INTERACTIVE = True
 
 

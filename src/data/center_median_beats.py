@@ -23,7 +23,7 @@ POST_P = (POST_MS*SF)//1000  # num samples after peak
 DIM = PRE_P + POST_P
 MI_CODE = 4329847
 NORM_CODE = 4065279
-ROOT = "/home/user/"
+ROOT = "/home/user/data/"
 DATA = f"{ROOT}ptbxlplus/"
 OUT = f"{ROOT}centered_mb_{TYPE}_{SF_OUT}hz/"
 
