@@ -16,9 +16,10 @@ def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show
     for epoch in (pbar := tqdm(range(epochs))):
         optimizer.zero_grad()
         acc_loss = 0
+        samples = 0
 
-        for b_num, batch in enumerate(train_dl):
-            batch, lbls = batch
+        for b_num, (batch,_) in enumerate(train_dl):
+            samples += batch.shape[0]
             batch = batch.to(device)
             # Compute loss
             loss = model.forward_kld(batch)
@@ -33,16 +34,18 @@ def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show
             acc_loss += loss.detach().to("cpu").data.numpy()
             
         # Append loss
-        loss_hist = np.append(loss_hist, acc_loss/b_num)
+        loss_hist = np.append(loss_hist, acc_loss/samples)
 
         # evaluation and plot
         model.eval()
         acc_val_loss = 0
+        samples = 0
         for bnum,(batch,_) in enumerate(val_dl):
+            samples += batch.shape[0]
             batch = batch.to(device)
             acc_val_loss += model.forward_kld(batch).detach().to("cpu").data.numpy()
 
-        val_loss_hist = np.append(val_loss_hist, acc_val_loss/bnum)
+        val_loss_hist = np.append(val_loss_hist, acc_val_loss/samples)
         # Plot samples from learned distribution
         if show_epoch > 0 and (epoch + 1) % show_epoch == 0 and INTERACTIVE:
             with torch.no_grad():

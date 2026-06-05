@@ -10,7 +10,7 @@ from scipy import signal
 from torchinfo import summary
 from matplotlib import pyplot as plt
 from src.data.dataset import getDataLoaders
-from src.models.flows import TestNormFlow
+from src.models.flows import TestNormFlow, TestMultiscaleFlow, TestGlow
 from src.train.train import train_loop
 from src.utils.logger import Logger
 
@@ -22,8 +22,8 @@ if len(sys.argv) > 1 and 'ipykernel' not in sys.argv[0]:
     config.read([defaultconfig, sys.argv[1]])
     INTERACTIVE = False
 else:
-    config.read([defaultconfig, customconfig])
-    #config['out']['SkipDuplicates'] = 'False'
+    config.read([defaultconfig,customconfig])
+    config['out']['SkipDuplicates'] = 'False'
     INTERACTIVE = True
 
 
@@ -82,6 +82,9 @@ if INTERACTIVE:
     plt.show()
 
 # %% MODEL
+#model = TestMultiscaleFlow(dim, 3, N_MAIN, MAIN_TYPE, MAIN_PMAP, PERM_TYPE, trainable=False)
+#model = TestGlow(dim,n_lvl=3, n_main=N_MAIN)
+
 model = TestNormFlow(
     dim,
     N_MAIN,
@@ -119,7 +122,7 @@ logger.log(logged_values)
 
 # %% Plot loss
 plt.title(
-    f"net depth {N_MAIN}\nbatch size:{BATCH_SIZE}\n gaussian noise var {NOISE_VAR}"
+    f"Experiment {experiment_number}:\n{N_MAIN} {MAIN_TYPE} {MAIN_PMAP},\n {N_FIN} {FIN_TYPE} {FIN_PMAP}"
 )
 plt.plot(loss_hist, label="train loss")
 plt.plot(val_loss_hist, label="val loss")

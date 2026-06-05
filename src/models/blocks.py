@@ -3,6 +3,68 @@ import numpy as np
 from torch import nn
 import normflows as nf
 
+class GlowAdapter(nf.flows.base.Flow):
+    def __init__(self):
+        super().__init__()
+    def forward(self,z):
+        log_det = 0
+        z=z.squeeze()
+        return z,log_det
+    def inverse(self,z):
+        log_det = 0
+        z=z.unsqueeze(1)
+        return z,log_det
+
+class GlowAdapterV2(nf.flows.base.Flow):
+    def __init__(self,n_div=2):
+        super().__init__()
+        self.chunk_size = n_div * 2
+    def forward(self,z):
+        log_det = 0
+        z=z.squeeze()
+        B,C_,L_ = z.shape
+        L = L_*self.chunk_size
+        C = C_//self.chunk_size
+        z = z.reshape(B,C,self.chunk_size,L_).transpose(2,3)
+        z = z.reshape(B,C,L)
+        print(z.shape)
+        return z,log_det
+    def inverse(self,z):
+        log_det = 0
+        B,C,L = z.shape
+        L_ = L//self.chunk_size
+        C_ = C*self.chunk_size
+        z = z.view(B,C,L_, self.chunk_size).transpose(2,3)
+        z = z.reshape(B,C_,L_)
+        z=z.unsqueeze(1)
+        print(z.shape)
+        return z,log_det
+
+class Squeeze1d(nf.flows.base.Flow):
+    def __init__(self):
+        super().__init__()
+    def forward(self, z):
+        s = z.size()
+        log_det = z.new_zeros(s[0])
+        #a = z.view(s[0], s[1]//2, 2*s[2]) #
+        z = z.view(s[0], s[1]//2,2,s[2])
+        z = z.permute(0,1,3,2).contiguous()
+        z = z.view(s[0],s[1]//2,s[2]*2)
+
+        #assert torch.equal(a,z)
+        return z, log_det
+    def inverse(self,z):
+        s = z.size()
+        log_det = z.new_zeros(s[0])
+        #a = z.view(s[0],s[1]*2,s[2]//2)
+        print(z.shape)
+        z = z.view(*s[:2],s[2]//2,2)
+        z = z.permute(0,1,3,2).contiguous()
+        z = z.view(s[0],s[1]*2, s[2]//2)
+        #assert torch.equal(a,z)
+        return z, log_det
+
+
 class Inv1x1Conv1D(nf.flows.base.Flow):
     def __init__(self, C):
         super().__init__()
@@ -44,24 +106,21 @@ class SimpleMLP(torch.nn.Module):
         return x.reshape(bs,d0*2,d1)
         
 class ConvConvTBlock(torch.nn.Module):
-    def __init__(self,mode,f_act=nn.ReLU,f_out=nn.Tanh):
+    def __init__(self,ch,f_act=nn.ReLU,f_out=nn.Tanh):
         super().__init__()
-        if(mode=='channel'):
-            ch = 6
-        elif(mode == "checkerboard"):
-            ch = 12
-        else:
-            raise NameError
+
         self.conv1 = nn.Conv1d(ch, 12, 3, stride=2)
         self.conv2 = nn.Conv1d(12,24, 3, stride=2)
         self.conv3 = nn.Conv1d(24,48, 3, stride=2)
         self.conv_t1 = nn.ConvTranspose1d(48,24,3,stride=2)
-        if(mode == "channel"):
+        if(ch==6):
             self.conv_t2 = nn.ConvTranspose1d(24,12,3,stride=2)
             self.conv_t3 = nn.ConvTranspose1d(12,ch*2,4,stride=2)
-        else:
+        elif(ch==12):
             self.conv_t2 = nn.ConvTranspose1d(24,12,4,stride=2)
             self.conv_t3 = nn.ConvTranspose1d(12,ch*2,6,stride=2)
+        else:
+            raise NotImplementedError
 
         self.f_act = f_act() # default ReLU()
         self.f_out = f_out() # default Tanh()
@@ -76,14 +135,8 @@ class ConvConvTBlock(torch.nn.Module):
         return x
 
 class SimpleConvBlock(torch.nn.Module):
-    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
-        if(mode=='channel'):
-            ch = 6
-        elif(mode == "checkerboard"):
-            ch = 12
-        else:
-            raise NameError
 
         self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
@@ -92,6 +145,7 @@ class SimpleConvBlock(torch.nn.Module):
         self.f_act = f_act()
         self.f_out = f_out()
     def forward(self,x):
+        #print(x.shape)
         x = self.f_act(self.conv1(x))
         x = self.f_act(self.conv2(x))
         x = self.f_act(self.conv3(x))
@@ -142,14 +196,8 @@ class FullyConnectedConvBlock(torch.nn.Module):
         x = x.reshape(bs,d0*2,d1)
         return x
 class SingleBatchNormConvBlock(torch.nn.Module):
-    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
-        if(mode=='channel'):
-            ch = 6
-        elif(mode == "checkerboard"):
-            ch = 12
-        else:
-            raise NameError
 
         self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
@@ -166,14 +214,8 @@ class SingleBatchNormConvBlock(torch.nn.Module):
         return x
     
 class DoubleBatchNormConvBlock(torch.nn.Module):
-    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
-        if(mode=='channel'):
-            ch = 6
-        elif(mode == "checkerboard"):
-            ch = 12
-        else:
-            raise NameError
 
         self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
@@ -191,14 +233,8 @@ class DoubleBatchNormConvBlock(torch.nn.Module):
         return x
     
 class BatchNormConvBlock(torch.nn.Module):
-    def __init__(self,mode,f_act=nn.ReLU, f_out=nn.Tanh):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
-        if(mode=='channel'):
-            ch = 6
-        elif(mode == "checkerboard"):
-            ch = 12
-        else:
-            raise NameError
 
         self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
@@ -271,4 +307,39 @@ class FullBatchNormFCCBlock(torch.nn.Module):
         x = self.f_act(self.bn1(self.fc1(x)))
         x = self.f_out(self.bn2(self.fc2(x)))
         x = x.reshape(bs,d0*2,d1)
+        return x
+
+class WideConv(torch.nn.Module):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+
+        self.conv1 = nn.Conv1d(ch,256,3,padding=1)
+        self.conv2 = nn.Conv1d(256,256,3,padding=1)
+        self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
+        nn.init.zeros_(self.conv3.weight)
+        nn.init.zeros_(self.conv3.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x):
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.f_out(self.conv3(x))
+        return x
+    
+class WideBatchNormConv(torch.nn.Module):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+
+        self.conv1 = nn.Conv1d(ch,256,3,padding=1)
+        self.conv2 = nn.Conv1d(256,256,3,padding=1)
+        self.bn = nn.LazyBatchNorm1d()
+        self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
+        nn.init.zeros_(self.conv3.weight)
+        nn.init.zeros_(self.conv3.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x):
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.bn(self.conv2(x)))
+        x = self.f_out(self.conv3(x))
         return x

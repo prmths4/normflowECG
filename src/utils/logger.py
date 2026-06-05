@@ -16,7 +16,10 @@ class Logger():
         try:
             df = pd.read_csv(open(self.out_path + self.log_file, "r"))
             df = df.fillna('')
-            last_exp = int(df["ExperimentNumber"].max())
+            if(len(df)>0):
+                last_exp = int(df["ExperimentNumber"].max())
+            else:
+                last_exp = -1
             # this is to guarantee compatibility with the old file
             self.logged_configs = [el for el in list(df.columns) if "." in el]
             lc = [x for x in self.logged_configs if x != "out.ExperimentNotes"]
