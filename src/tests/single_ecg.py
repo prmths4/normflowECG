@@ -1,6 +1,6 @@
 # %% imports
-import sys, os
-sys.path.insert(0, os.path.abspath("src"))
+import os
+import sys
 import torch
 import random
 import numpy as np
@@ -9,21 +9,23 @@ import pandas as pd
 from scipy import signal
 from torchinfo import summary
 from matplotlib import pyplot as plt
-from src.data.dataset import getDataLoaders
-from src.models.flows import TestNormFlow, TestMultiscaleFlow, TestGlow
-from src.train.train import train_loop
-from src.utils.logger import Logger
 
+sys.path.insert(0, os.path.abspath("src"))
+from src.utils.logger import Logger
+from src.train.train import train_loop
+from src.data.dataset import getDataLoaders
+from src.utils.plot import plot_ecg_12leads, plot_loss
+from src.models.flows import TestNormFlow, TestMultiscaleFlow, TestGlow
 
 defaultconfig = "/home/user/config/default.ini"
-customconfig = '/home/user/src/tests/test500.ini'
+customconfig = "/home/user/src/tests/test500.ini"
 config = configparser.ConfigParser()
-if len(sys.argv) > 1 and 'ipykernel' not in sys.argv[0]:
+if len(sys.argv) > 1 and "ipykernel" not in sys.argv[0]:
     config.read([defaultconfig, sys.argv[1]])
     INTERACTIVE = False
 else:
-    config.read([defaultconfig,customconfig])
-    config['out']['SkipDuplicates'] = 'False'
+    config.read([defaultconfig, customconfig])
+    config["out"]["SkipDuplicates"] = "False"
     INTERACTIVE = True
 
 
@@ -48,11 +50,12 @@ LR = config.getfloat("train", "LearningRate")
 WD = config.getfloat("train", "WeightDecay")
 EPOCHS = config.getint("train", "Epochs")
 DEVICE = torch.device(config.get("train", "Device"))
-#NOTES = config.get("out", "ExperimentNotes")
+# NOTES = config.get("out", "ExperimentNotes")
 LOG_FILE = config.get("out", "LogFile")
 OUT_PATH = config.get("out", "OutputDirectory")
 SEED = config.getint("train", "Seed")
 SKIP_DUP = config.getboolean("out", "SkipDuplicates")
+FILTER_SIGNAL = False
 
 logger = Logger(
     config,
@@ -82,8 +85,8 @@ if INTERACTIVE:
     plt.show()
 
 # %% MODEL
-#model = TestMultiscaleFlow(dim, 3, N_MAIN, MAIN_TYPE, MAIN_PMAP, PERM_TYPE, trainable=False)
-#model = TestGlow(dim,n_lvl=3, n_main=N_MAIN)
+# model = TestMultiscaleFlow(dim, 3, N_MAIN, MAIN_TYPE, MAIN_PMAP, PERM_TYPE, trainable=False)
+# model = TestGlow(dim,n_lvl=3, n_main=N_MAIN)
 
 model = TestNormFlow(
     dim,
@@ -121,33 +124,30 @@ logged_values = [
 logger.log(logged_values)
 
 # %% Plot loss
-plt.title(
-    f"Experiment {experiment_number}:\n{N_MAIN} {MAIN_TYPE} {MAIN_PMAP},\n {N_FIN} {FIN_TYPE} {FIN_PMAP}"
+title = f"Experiment {experiment_number}:\n{N_MAIN} {MAIN_TYPE} {MAIN_PMAP},\n {N_FIN} {FIN_TYPE} {FIN_PMAP}"
+plot_loss(
+    loss_hist,
+    val_loss_hist,
+    title,
+    interactive=INTERACTIVE,
+    path=f"{OUT_PATH}{experiment_number}_loss.png",
 )
-plt.plot(loss_hist, label="train loss")
-plt.plot(val_loss_hist, label="val loss")
 # plt.ylim(-10000, 10000)
-plt.legend()
-if INTERACTIVE:
-    plt.show()
-else:
-    plt.savefig(f"{OUT_PATH}{experiment_number}_loss.png")
-    plt.clf()
 # %% plot sampled ECGs
 n_samp = 5
-sampled, _ = model.sample(n_samp)
-plt.plot(sampled[:, 0, :].cpu().detach().numpy().T)
+sampled, _ = model.sample(n_samp).cpu.detach()
+plot_ecg_12leads(
+    sampled, interactive=INTERACTIVE, path=f"{OUT_PATH}{experiment_number}_samples.png"
+)
 
-if INTERACTIVE:
-    plt.show()
-else:
-    plt.savefig(f"{OUT_PATH}{experiment_number}_samples.png")
-    plt.clf()
 
-if INTERACTIVE:
+if FILTER_SIGNAL:
     b, a = signal.butter(4, [0.5, 50], btype="band", fs=SF)
     filtered = [
         signal.filtfilt(b, a, x[1, :].cpu().detach().numpy(), axis=0) for x in sampled
     ]
-    plt.plot(np.array(filtered).T)
-    plt.show()
+    plot_ecg_12leads(
+        filtered,
+        interactive=INTERACTIVE,
+        path=f"{OUT_PATH}{experiment_number}_filtered.png",
+    )

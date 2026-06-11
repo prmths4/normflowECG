@@ -25,15 +25,19 @@ def get_pmap(type,dim,ch):
             return FullBatchNormFCCBlock(dim)
         case 'WideConv':
             return WideConv(ch)
+        case 'WideConvCond':
+            return WideConvCond(ch)
         case 'WideBatchNormConv':
             return WideBatchNormConv(ch)
         case _:
             raise NotImplementedError
 
-def get_block(type,pmap,**kwargs):
+def get_block(type,pmap,mode):
     match type:
         case 'AffineCouplingBlock':
-            return nf.flows.AffineCouplingBlock(pmap,**kwargs)
+            return nf.flows.AffineCouplingBlock(pmap,split_mode=mode)
+        case 'ConditionalAffineCouplingBlock':
+            return ConditionalAffineCouplingBlock(pmap,split_mode=mode)
         case _:
             raise NotImplementedError
 
@@ -48,10 +52,33 @@ def get_perm(type,dim):
         case _:
             raise NotImplementedError
 
+class CondNormFlow(nf.ConditionalNormalizingFlow):
+    def __init__(self, dim, n_main, main_type, main_pmap, n_fin, fin_type, fin_pmap, perm_type, trainable=False):
+        base = nf.distributions.base.DiagGaussian(dim, trainable=trainable)
+        flows = []
+        for f in range(n_main):
+            mode = 'checkerboard' #temp fix
+            #mode = 'channel' if f%2==0 else 'checkerboard'
+            ch = 6 if mode == 'channel' else 12
+            param_map = get_pmap(main_pmap,dim,ch)
+            flows.append(get_block(main_type,param_map,mode))
+            flows.append(get_perm(perm_type,dim))
+            flows.append(ActNorm(dim)) 
+
+        for f in range(n_fin):
+            mode = 'channel' if f%2==0 else 'checkerboard'
+            ch = 6 if mode == 'channel' else 12
+            param_map = get_pmap(fin_pmap,dim,ch)
+            flows.append(get_block(fin_type,param_map,split_mode=mode))
+            flows.append(get_perm(perm_type,dim))
+            flows.append(ActNorm(dim)) 
+        super().__init__(base, flows)
+
 class TestNormFlow(nf.NormalizingFlow):
     def __init__(self, dim, n_main, main_type, main_pmap, n_fin, fin_type, fin_pmap, perm_type, trainable=False):
         base = nf.distributions.base.DiagGaussian(dim, trainable=trainable)
         flows = []
+
         for f in range(n_main):
             mode = 'channel' if f%2==0 else 'checkerboard'
             ch = 6 if mode == 'channel' else 12
@@ -66,9 +93,8 @@ class TestNormFlow(nf.NormalizingFlow):
             param_map = get_pmap(fin_pmap,dim,ch)
             flows.append(get_block(fin_type,param_map,split_mode=mode))
             flows.append(get_perm(perm_type,dim))
-            flows.append(nf.flows.ActNorm(dim)) 
+            flows.append(nf.flows.ActNorm(dim))
         super().__init__(base, flows)
-
 
 
 class TestMultiscaleFlow(nf.MultiscaleFlow):

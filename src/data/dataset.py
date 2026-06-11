@@ -8,6 +8,45 @@ import matplotlib.pyplot as plt
 from torchvision.transforms import v2
 from torch.utils.data import Dataset, DataLoader, random_split
 
+class ChannelNormalize:
+    def __init__(self, mean, std):
+        self.mean = torch.as_tensor(mean).view(-1, 1)
+        self.std = torch.as_tensor(std).view(-1, 1)
+
+    def __call__(self, x):
+        return (x - self.mean.to(x.device)) / self.std.to(x.device)
+
+
+class GaussianNoise:
+    def __init__(self, var):
+        self.var = var
+
+    def __call__(self, x):
+        return x + (self.var**0.5) * torch.randn_like(x)
+
+
+class TestCondDataset(Dataset):
+    def __init__(self, data_folder, statements, transform=None):
+        self.statements = pd.read_csv(statements, sep=",")
+        self.dir = data_folder
+        self.signals = os.listdir(data_folder)
+        self.transform = transform
+
+    def __len__(self):
+        return len(self.signals)
+
+    def __getitem__(self, idx):
+        path = os.path.join(self.dir, self.signals[idx])
+        signal = np.loadtxt(path, delimiter=",", skiprows=1).T
+        
+        out = torch.FloatTensor(signal)
+        ct  = GaussianNoise(0.4)
+        conditioner = ct(out)
+
+        if self.transform:
+            out = self.transform(out)
+
+        return out, conditioner
 
 class ECGDataset(Dataset):
     def __init__(self, data_folder, statements, transform=None):
@@ -55,26 +94,11 @@ def get_mean_std(train_ds, data_folder):
     return mean, std
 
 
-class ChannelNormalize:
-    def __init__(self, mean, std):
-        self.mean = torch.as_tensor(mean).view(-1, 1)
-        self.std = torch.as_tensor(std).view(-1, 1)
-
-    def __call__(self, x):
-        return (x - self.mean.to(x.device)) / self.std.to(x.device)
-
-
-class GaussianNoise:
-    def __init__(self, var):
-        self.var = var
-
-    def ___call__(self, x):
-        return x + (self.var**0.5) * torch.randn_like(x)
-
 
 def getDataLoaders(
     data_folder,
     statements,
+    ds_type = 'normal',
     split=[0.8, 0.2],
     train_transforms=[],
     val_transforms=[],
@@ -82,7 +106,15 @@ def getDataLoaders(
     batch_size=128,
     normalization=False,
 ):
-    ds = ECGDataset(data_folder, statements)
+    match(ds_type):
+        case 'normal':
+            datasetclass = ECGDataset
+        case 'test_conditional':
+            datasetclass = TestCondDataset
+        case _:
+            raise NotImplementedError
+        
+    ds = datasetclass(data_folder, statements)
     train_ds, val_ds = random_split(ds, split)
     if normalization:
         mean, std = get_mean_std(ds, data_folder)
@@ -96,7 +128,6 @@ def getDataLoaders(
     train_dl = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
     val_dl = DataLoader(val_ds, batch_size=batch_size, shuffle=True)
     return train_dl, val_dl
-
 
 # %% DataLoader
 # v = []

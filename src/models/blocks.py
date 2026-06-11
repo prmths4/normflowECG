@@ -138,7 +138,7 @@ class SimpleConvBlock(torch.nn.Module):
     def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
 
-        self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
+        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
         self.conv3 = nn.Conv1d(24,24,3,padding=1)
         self.conv4 = nn.Conv1d(24,ch*2,3,padding=1)
@@ -199,7 +199,7 @@ class SingleBatchNormConvBlock(torch.nn.Module):
     def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
 
-        self.conv1 = nn.Conv1d(ch,12,3,padding=1) # size preserving 1D conv
+        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
         self.conv2 = nn.Conv1d(12,24,3,padding=1)
         self.bn = nn.LazyBatchNorm1d()
         self.conv3 = nn.Conv1d(24,24,3,padding=1)
@@ -313,7 +313,7 @@ class WideConv(torch.nn.Module):
     def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
 
-        self.conv1 = nn.Conv1d(ch,256,3,padding=1)
+        self.conv1 = nn.LazyConv1d(256,3,padding=1)
         self.conv2 = nn.Conv1d(256,256,3,padding=1)
         self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
         nn.init.zeros_(self.conv3.weight)
@@ -326,6 +326,30 @@ class WideConv(torch.nn.Module):
         x = self.f_out(self.conv3(x))
         return x
     
+class WideConvCond(torch.nn.Module):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+
+        self.conv1 = nn.LazyConv1d(256,3,padding=1)
+        self.conv2 = nn.Conv1d(256,256,3,padding=1)
+        self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
+        nn.init.zeros_(self.conv3.weight)
+        nn.init.zeros_(self.conv3.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x,context=None):
+        if context is not None:
+            if context.shape[2] == x.shape[2]:
+                x = torch.cat((x , context), dim=1)
+            elif context.shape[2] == 2*x.shape[2]:
+                x = torch.cat((x , nn.MaxPool1d(2)(context)), dim=1)
+            else:
+                raise ValueError
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.f_out(self.conv3(x))
+        return x
+   
 class WideBatchNormConv(torch.nn.Module):
     def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
         super().__init__()
@@ -343,3 +367,143 @@ class WideBatchNormConv(torch.nn.Module):
         x = self.f_act(self.bn(self.conv2(x)))
         x = self.f_out(self.conv3(x))
         return x
+
+class Split(nf.flows.Split):
+    def __init__(self,mode='channel'):
+        super().__init__(mode)
+    def forward(self, z, context=None):
+        return super().forward(z)
+    def inverse(self,z,context =None):
+        return super().inverse(z)
+    
+class Merge(Split):
+    def __init__(self, mode="channel"):
+        super().__init__(mode)
+
+    def forward(self, z, context=None):
+        return super().inverse(z)
+
+    def inverse(self, z, context=None):
+        return super().forward(z)
+    
+class ActNorm(nf.flows.ActNorm):
+    def __init__(self, dim):
+        super().__init__(dim)
+    def forward(self, z, context=None):
+        return super().forward(z)
+    def inverse(self, z, context=None):
+        return super().inverse(z)
+
+class ConditionalAffineCouplingBlock(nf.flows.Flow):
+    """
+    Affine Coupling layer including split and merge operation
+    """
+
+    def __init__(self, param_map, scale=True, scale_map="exp", split_mode="channel"):
+        """Constructor
+
+        Args:
+          param_map: Maps features to shift and scale parameter (if applicable)
+          scale: Flag whether scale shall be applied
+          scale_map: Map to be applied to the scale parameter, can be 'exp' as in RealNVP or 'sigmoid' as in Glow
+          split_mode: Splitting mode, for possible values see Split class
+        """
+        super().__init__()
+        self.flows = nn.ModuleList([])
+        # Split layer
+        self.flows += [Split(split_mode)]
+        # Affine coupling layer
+        self.flows += [ConditionalAffineCoupling(param_map, scale, scale_map)]
+        # Merge layer
+        self.flows += [Merge(split_mode)]
+
+    def forward(self, z, context=None):
+        log_det_tot = torch.zeros(z.shape[0], dtype=z.dtype, device=z.device)
+        for flow in self.flows:
+            z, log_det = flow(z,context=context)
+            log_det_tot += log_det
+        return z, log_det_tot
+
+    def inverse(self, z, context=None):
+        log_det_tot = torch.zeros(z.shape[0], dtype=z.dtype, device=z.device)
+        for i in range(len(self.flows) - 1, -1, -1):
+            z, log_det = self.flows[i].inverse(z,context)
+            log_det_tot += log_det
+        return z, log_det_tot
+
+class ConditionalAffineCoupling(nf.flows.Flow):
+    """
+    Affine Coupling layer as introduced conditioned
+    """
+
+    def __init__(self, param_map, scale=True, scale_map="exp"):
+        """Constructor
+
+        Args:
+          param_map: Maps features to shift and scale parameter (if applicable)
+          scale: Flag whether scale shall be applied
+          scale_map: Map to be applied to the scale parameter, can be 'exp' as in RealNVP or 'sigmoid' as in Glow, 'sigmoid_inv' uses multiplicative sigmoid scale when sampling from the model
+        """
+        super().__init__()
+        self.add_module("param_map", param_map)
+        self.scale = scale
+        self.scale_map = scale_map
+
+    def forward(self, z, context=None):
+        """
+        z is a list of z1 and z2; ```z = [z1, z2]```
+        z1 is left constant and affine map is applied to z2 with parameters depending
+        on z1
+
+        Args:
+          z
+          context
+        """
+        z1, z2 = z
+        param = self.param_map(z1,context)
+
+        if self.scale:
+            shift = param[:, 0::2, ...]
+            scale_ = param[:, 1::2, ...]
+            if self.scale_map == "exp":
+                z2 = z2 * torch.exp(scale_) + shift
+                log_det = torch.sum(scale_, dim=list(range(1, shift.dim())))
+            elif self.scale_map == "sigmoid":
+                scale = torch.sigmoid(scale_ + 2)
+                z2 = z2 / scale + shift
+                log_det = -torch.sum(torch.log(scale), dim=list(range(1, shift.dim())))
+            elif self.scale_map == "sigmoid_inv":
+                scale = torch.sigmoid(scale_ + 2)
+                z2 = z2 * scale + shift
+                log_det = torch.sum(torch.log(scale), dim=list(range(1, shift.dim())))
+            else:
+                raise NotImplementedError("This scale map is not implemented.")
+        else:
+            z2 = z2 + param
+            log_det = nf.flow.zero_log_det_like_z(z2)
+        return [z1, z2], log_det
+
+    def inverse(self, z,context=None):
+        z1, z2 = z
+        param = self.param_map(z1, context)
+
+        if self.scale:
+            shift = param[:, 0::2, ...]
+            scale_ = param[:, 1::2, ...]
+            if self.scale_map == "exp":
+                z2 = (z2 - shift) * torch.exp(-scale_)
+                log_det = -torch.sum(scale_, dim=list(range(1, shift.dim())))
+            elif self.scale_map == "sigmoid":
+                scale = torch.sigmoid(scale_ + 2)
+                z2 = (z2 - shift) * scale
+                log_det = torch.sum(torch.log(scale), dim=list(range(1, shift.dim())))
+            elif self.scale_map == "sigmoid_inv":
+                scale = torch.sigmoid(scale_ + 2)
+                z2 = (z2 - shift) / scale
+                log_det = -torch.sum(torch.log(scale), dim=list(range(1, shift.dim())))
+            else:
+                raise NotImplementedError("This scale map is not implemented.")
+        else:
+            z2 = z2 - param
+            log_det = nf.flow.zero_log_det_like_z(z2)
+        return [z1, z2], log_det
