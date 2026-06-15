@@ -40,7 +40,7 @@ class TestCondDataset(Dataset):
         signal = np.loadtxt(path, delimiter=",", skiprows=1).T
         
         out = torch.FloatTensor(signal)
-        ct  = GaussianNoise(0.4)
+        ct  = GaussianNoise(0)
         conditioner = ct(out)
 
         if self.transform:

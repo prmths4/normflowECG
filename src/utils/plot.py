@@ -19,32 +19,35 @@ def plot_loss(train, val=None, title='', ylim=None, interactive=True, path = Non
         plt.show()
     plt.clf()
 
-
-def plot_ecg_12leads(ecgs, colors= None, lead_names=default_lead_names, interactive=True,  path=None):
+def check_and_reshape_ecgs(ecgs):
     ecgs = np.asarray(ecgs)
-    print(ecgs.shape)
     if len(ecgs.shape) == 2:
         ecgs = np.expand_dims(ecgs, axis=0)
     elif len(ecgs.shape) != 3:
         raise ValueError(f'input must be either 2d or 3d ({len(ecgs.shape)}d found)')
+    
     if ecgs.shape[1] == 12:
         ecgs = ecgs.transpose(1,2,0)
     elif ecgs.shape[2] == 12:
         ecgs = ecgs.transpose(2,1,0)
     else:
         raise ValueError("each ecg must be shape (12, N) or (N, 12)")
+    
+    return ecgs
 
+def plot_ecg_12leads(ecgs, row2=None, title=None, colors= None, lead_names=default_lead_names, interactive=True,  path=None):
+    ecgs = check_and_reshape_ecgs(ecgs)
     width = 5
     height = 2
     spacing = 0.1
-
-    _, axes = plt.subplots(12, 1, figsize=(width, 12 * (height+spacing)), sharex=True)
+    title1, title2 = (title,'') if row2 is None else (title[0],title[1])
+    columns = 1 if row2 is None else 2
+    _, axes = plt.subplots(12,columns , figsize=(width*columns, 12 * (height+spacing)), sharex=True)
     axes = axes.flatten()
 
-
-    #print(ecgs.shape)
-
-    for i, ax in enumerate(axes):
+    axes[0].set_title(title1)
+    for i in range(12):
+        ax = axes[i*columns]
         lead = ecgs[i]
         #print(lead.shape)
         if(colors is not None):
@@ -56,6 +59,23 @@ def plot_ecg_12leads(ecgs, colors= None, lead_names=default_lead_names, interact
         if i != 11:
             ax.set_xticks([])
     
+    if row2 is not None:
+        axes[1].set_title(title2)
+        row2 = check_and_reshape_ecgs(row2)
+        for i in range(12):
+            ax = axes[i*columns+1]
+            lead = row2[i]
+            #print(lead.shape)
+            if(colors is not None):
+                custom_cycle = cycler(color=colors)
+                ax.set_prop_cycle(custom_cycle)
+            ax.plot( lead, linewidth=0.8)
+            ax.set_ylabel(lead_names[i])
+        
+            if i != 11:
+                ax.set_xticks([])
+
+        
         #ymax = np.max(lead)
         #ymin = np.min(lead)
         #ypad = 1.5
@@ -80,6 +100,7 @@ if __name__ == '__main__':
     plot_ecg_12leads([ecg1,ecg2],colors=['r','g'])
     plot_ecg_12leads(np.append(np.expand_dims(ecg1.T,axis=0),
                                np.expand_dims(ecg2.T,axis=0), axis=0))
+    plot_ecg_12leads(ecg1,row2=ecg2)
     
 # %%
 

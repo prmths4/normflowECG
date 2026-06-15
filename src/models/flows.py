@@ -29,6 +29,8 @@ def get_pmap(type,dim,ch):
             return WideConvCond(ch)
         case 'WideBatchNormConv':
             return WideBatchNormConv(ch)
+        case 'FCCCond':
+            return FCCCond(dim)
         case _:
             raise NotImplementedError
 
@@ -56,22 +58,22 @@ class CondNormFlow(nf.ConditionalNormalizingFlow):
     def __init__(self, dim, n_main, main_type, main_pmap, n_fin, fin_type, fin_pmap, perm_type, trainable=False):
         base = nf.distributions.base.DiagGaussian(dim, trainable=trainable)
         flows = []
-        for f in range(n_main):
-            mode = 'checkerboard' #temp fix
-            #mode = 'channel' if f%2==0 else 'checkerboard'
-            ch = 6 if mode == 'channel' else 12
+
+        for f in range(n_fin):
+            mode,ch = ('channel',6) if f%2==0 else ('checkerboard',12)
             param_map = get_pmap(main_pmap,dim,ch)
             flows.append(get_block(main_type,param_map,mode))
             flows.append(get_perm(perm_type,dim))
             flows.append(ActNorm(dim)) 
 
-        for f in range(n_fin):
-            mode = 'channel' if f%2==0 else 'checkerboard'
-            ch = 6 if mode == 'channel' else 12
+        for f in range(n_main):
+            mode,ch = ('channel',6) if f%2==0 else ('checkerboard',12)
             param_map = get_pmap(fin_pmap,dim,ch)
-            flows.append(get_block(fin_type,param_map,split_mode=mode))
+            flows.append(get_block(fin_type,param_map,mode))
             flows.append(get_perm(perm_type,dim))
             flows.append(ActNorm(dim)) 
+
+
         super().__init__(base, flows)
 
 class TestNormFlow(nf.NormalizingFlow):

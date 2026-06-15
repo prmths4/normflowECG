@@ -8,7 +8,7 @@ from matplotlib import pyplot as plt
 
 from src.data.dataset import getDataLoaders
 from src.train.train import conditioned_train_loop
-from src.models.flows import TestNormFlow
+from src.models.flows import TestNormFlow, CondNormFlow
 from src.models.autoencoder import ECGEncoder
 from src.utils.config import * #import config variables (upper case)
 from src.utils.plot import plot_ecg_12leads, plot_loss
@@ -49,16 +49,16 @@ conditioner.load_state_dict(torch.load('/home/user/src/models/pretrained_encoder
 #encoder.eval() #to prevent training the encoder
 model = CondNormFlow(
     dim,
-    N_MAIN, 
+    5, 
     'ConditionalAffineCouplingBlock',
     'WideConvCond',
-    0,
-    '',
-    '',
-    PERM_TYPE,
-    trainable=TRAINABLE_DIST
+    5,
+    'ConditionalAffineCouplingBlock',
+    'FCCCond',
+    'Inv1x1Conv1D',
+    trainable=False
 )
-#summary(model,(64, dim[0],dim[1]))
+#summary(model,(64, dim[0],dim[1]),, depth=5)
 
 # %% TRAIN
 n_show = 100
@@ -73,8 +73,34 @@ plot_loss(
     interactive=INTERACTIVE,
     #path = f"{OUT_PATH}{experiment_number}_loss.png"
 )
+import copy
+# %%
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+model.eval()
+_,context = next(iter(train_dl))#np.random.randn(2, 40) * 0.5  # simulate 10s at 500 Hz (values in mV)
+c1 = conditioner(context[:3].to(DEVICE))
+c2 = torch.zeros_like(c1)
 
-n_samp = 5
-#context = 
-sampled, _ = model.sample(n_samp).cpu.detach()
-plot_ecg_12leads
+gauss_sample,log_q = model.q0(3, context = c2)
+z = copy.deepcopy(gauss_sample)
+for flow in model.flows:
+    z, _ = flow(z,context=c1)
+
+sampled1 = z.cpu().detach()
+#sampled = model.inverse(gauss_sample,c1).cpu().detach()
+plot_ecg_12leads(context[:3],row2=sampled1, title=('context', 'sampled'))
+# %%
+#sampled, _ = model.sample(2, context=c[:2])
+
+z = copy.deepcopy(gauss_sample)
+for flow in model.flows:
+    z, _ = flow(z,context=c2)
+
+sampled2 = z.cpu().detach()
+plot_ecg_12leads(sampled1,row2=sampled2, title=(['with conditioning','without conditioning']))
+
+# %%

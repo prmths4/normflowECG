@@ -96,9 +96,9 @@ def conditioned_train_loop(model, conditioner, lr, weight_decay, device, epochs,
         model.eval()
         acc_val_loss = 0
         samples = 0
-        for bnum,(x,c) in enumerate(val_dl):
+        for bnum,(x,cond) in enumerate(val_dl):
             samples += x.shape[0]
-            c = c.to(device)
+            c = cond.to(device)
             c = conditioner.forward(c)
             x = x.to(device)
             acc_val_loss += model.forward_kld(x,context=c).detach().to("cpu").data.numpy()
@@ -109,7 +109,7 @@ def conditioned_train_loop(model, conditioner, lr, weight_decay, device, epochs,
             with torch.no_grad():
                 n_samp = 3
                 sampled, _ = model.sample(n_samp, context=c[:3])
-                plot_ecg_12leads(sampled.detach().cpu())
+                plot_ecg_12leads(x[:3].detach().to('cpu'), row2=sampled.detach().cpu(), title=('condition', 'sampled'))
         
         model.train()
     return loss_hist, val_loss_hist 

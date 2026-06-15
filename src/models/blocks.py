@@ -326,29 +326,6 @@ class WideConv(torch.nn.Module):
         x = self.f_out(self.conv3(x))
         return x
     
-class WideConvCond(torch.nn.Module):
-    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
-        super().__init__()
-
-        self.conv1 = nn.LazyConv1d(256,3,padding=1)
-        self.conv2 = nn.Conv1d(256,256,3,padding=1)
-        self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
-        nn.init.zeros_(self.conv3.weight)
-        nn.init.zeros_(self.conv3.bias)
-        self.f_act = f_act()
-        self.f_out = f_out()
-    def forward(self,x,context=None):
-        if context is not None:
-            if context.shape[2] == x.shape[2]:
-                x = torch.cat((x , context), dim=1)
-            elif context.shape[2] == 2*x.shape[2]:
-                x = torch.cat((x , nn.MaxPool1d(2)(context)), dim=1)
-            else:
-                raise ValueError
-        x = self.f_act(self.conv1(x))
-        x = self.f_act(self.conv2(x))
-        x = self.f_out(self.conv3(x))
-        return x
    
 class WideBatchNormConv(torch.nn.Module):
     def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
@@ -365,6 +342,65 @@ class WideBatchNormConv(torch.nn.Module):
     def forward(self,x):
         x = self.f_act(self.conv1(x))
         x = self.f_act(self.bn(self.conv2(x)))
+        x = self.f_out(self.conv3(x))
+        return x
+
+#### CONDITIONED
+
+class FCCCond(torch.nn.Module):
+    def __init__(self, dim, f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+        self.pool = nn.MaxPool1d(2)
+        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(12,12,3,padding=1)
+        self.conv3 = nn.Conv1d(12,12,3,padding=1)
+        self.fc1 = nn.LazyLinear(2*dim[0]*dim[1])
+        self.fc2 = nn.Linear(2*dim[0]*dim[1], dim[0]*dim[1])
+        nn.init.zeros_(self.fc2.weight)
+        nn.init.zeros_(self.fc2.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    
+    def forward(self,x, context=None):
+        bs,d0,d1 = x.shape
+        if context is not None:
+            if context.shape[2] == x.shape[2]:
+                x = torch.cat((x , context), dim=1)
+            elif context.shape[2] == 2*x.shape[2]:
+                x = torch.cat((x , self.pool(context)), dim=1)
+            else:
+                raise ValueError
+        
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
+        x = self.f_act(self.conv3(x))
+        x = x.flatten(start_dim=1)
+        x = self.f_act(self.fc1(x))
+        x = self.f_out(self.fc2(x))
+        x = x.reshape(bs,d0*2,d1)
+        return x
+
+class WideConvCond(torch.nn.Module):
+    def __init__(self,ch,f_act=nn.ReLU, f_out=nn.Tanh):
+        super().__init__()
+        self.pool = nn.MaxPool1d(2)
+        self.conv1 = nn.LazyConv1d(256,3,padding=1)
+        self.conv2 = nn.Conv1d(256,256,3,padding=1)
+        self.conv3 = nn.Conv1d(256,ch*2,3,padding=1)
+        nn.init.zeros_(self.conv3.weight)
+        nn.init.zeros_(self.conv3.bias)
+        self.f_act = f_act()
+        self.f_out = f_out()
+    def forward(self,x,context=None):
+        if context is not None:
+            if context.shape[2] == x.shape[2]:
+                x = torch.cat((x , context), dim=1)
+            elif context.shape[2] == 2*x.shape[2]:
+                x = torch.cat((x , self.pool(context)), dim=1)
+            else:
+                raise ValueError
+        x = self.f_act(self.conv1(x))
+        x = self.f_act(self.conv2(x))
         x = self.f_out(self.conv3(x))
         return x
 
