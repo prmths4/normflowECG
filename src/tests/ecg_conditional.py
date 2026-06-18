@@ -1,4 +1,5 @@
 # %%
+import copy
 import time
 import torch
 import random
@@ -73,7 +74,6 @@ plot_loss(
     interactive=INTERACTIVE,
     #path = f"{OUT_PATH}{experiment_number}_loss.png"
 )
-import copy
 # %%
 SEED = 42
 random.seed(SEED)

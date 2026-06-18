@@ -3,3 +3,5 @@ matplotlib
 normflows
 numpy
 tqdm
+odfpy
+neurokit2
