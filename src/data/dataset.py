@@ -24,7 +24,29 @@ class GaussianNoise:
     def __call__(self, x):
         return x + (self.var**0.5) * torch.randn_like(x)
 
+class ECGCond(Dataset):
+    def __init__(self, data_folder,statements, transform=None):
+        self.dir = data_folder
+        self.signals = os.listdir(data_folder+'inflation')
+        self.transform = transform
+    def __len__(self):
+        return len(self.signals)
+    def __getitem__(self, idx):
+        inf_name = self.signals[idx]
+        base_name = inf_name.split('_')[0]+'_0000'
+        path = os.path.join(self.dir,'baseline',base_name)
+        signal_norm = np.loadtxt(path,delimiter=',', skiprows=1).T
+        path = os.path.join(self.dir,'inflation',inf_name)
+        signal_mi = np.loadtxt(path,delimiter=',', skiprows=1).T
+        out_norm = torch.FloatTensor(signal_norm)
+        out_mi = torch.FloatTensor(signal_mi)
+        if(self.transform):
+            out_mi = self.transform(out_mi)
+            out_norm = self.transform(out_norm)
 
+        return out_mi,out_norm
+        
+    
 class TestCondDataset(Dataset):
     def __init__(self, data_folder, statements, transform=None):
         self.statements = pd.read_csv(statements, sep=",")
@@ -108,13 +130,16 @@ def getDataLoaders(
 ):
     match(ds_type):
         case 'normal':
-            datasetclass = ECGDataset
+            dataset_class = ECGDataset
         case 'test_conditional':
-            datasetclass = TestCondDataset
+            dataset_class = TestCondDataset
+        case 'conditional':
+            dataset_class = ECGCond
+
         case _:
             raise NotImplementedError
         
-    ds = datasetclass(data_folder, statements)
+    ds = dataset_class(data_folder, statements)
     train_ds, val_ds = random_split(ds, split)
     if normalization:
         mean, std = get_mean_std(ds, data_folder)
