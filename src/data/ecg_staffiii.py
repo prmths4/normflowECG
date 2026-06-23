@@ -1,4 +1,5 @@
 # %%
+import os
 import wfdb 
 import wfdb.processing
 from matplotlib import pyplot as plt
@@ -14,18 +15,24 @@ TARGET_FS = 100
 PRE_MS = 50
 POST_MS = 350
 
-def standardize_leads(signal, sig_name):
+def compute_augmented(signal, sig_name):
+    I = signal[:,0]
+    II = signal[:,1]
     out = []
     for lead in DEF_LEAD_NAMES:
-        if lead in sig_name:
-            idx = sig_name.index(lead)
-            out.append(signal[:,idx])
-        else:
-            out.append(np.zeros(len(signal[:,0])))
-    return out
+        match(lead):
+            case 'aVR':
+                out.append( -(I + II) / 2)
+            case 'aVL':
+                out.append(I - II / 2)
+            case 'aVF':
+                out.append(II - I / 2)
+            case _:
+                idx = sig_name.index(lead)
+                out.append(signal[:,idx])
+    return np.array(out)
 
-def generate_mb(sig,pre_ms,post_ms,fs):
-    mb = []
+def generate_mb(sig,pre_ms,post_ms,fs,window_size=None):
     lead = sig[0]
     pre = (pre_ms*fs)//1000
     post = (post_ms*fs)//1000
@@ -40,15 +47,12 @@ def generate_mb(sig,pre_ms,post_ms,fs):
     while(len(lead)-peaks[-1]<post):
         peaks = peaks[:-1]
         #print('skip last')
+    beats = np.stack([sig[:,i-pre:i+post] for i in peaks],axis = 0)
     
-    for lead in sig:
-        if(len(peaks)>0):
-            #print([len(lead[i-pre:i+post]) for i in peaks])
-            beats = np.stack([lead[i-pre:i+post] for i in peaks], axis=0)
-            median_beat = beats.mean(axis=0)
-            mb.append(median_beat)
-        else:
-            mb.append(np.zeros(pre+post))
+    ws = beats.shape[0] if window_size is None else 3
+    mb = np.lib.stride_tricks.sliding_window_view(beats, window_shape=ws, axis=0)
+    mb = mb.mean(axis=3)
+    
     return mb
 
 def process_patient(patient,beat_type,out_dir=None):
@@ -61,27 +65,29 @@ def process_patient(patient,beat_type,out_dir=None):
     b,a = signal.butter(4, [0.5, 45], btype='band', fs=fs)
     sig = signal.filtfilt(b,a,rec.p_signal,axis=0)
     # Reorder leads and use 0-vectors for the missing ones
-    sig = standardize_leads(sig,rec.sig_name)
+    sig = compute_augmented(sig,rec.sig_name)
     if beat_type == 'Inflation':
         start = int(patient['BI1_D'][0]) * fs
         pad = 240*fs
         max_l = start+300*fs
         end = start + int(patient['BI1_D'][1]) *fs 
-        sig = [s[start+pad:min(end,max_l)] for s in sig]
+        sig = sig[:,start+pad:min(end,max_l)] #[s[start+pad:min(end,max_l)] for s in sig]
         #print(len(sig[0]))
     # Generate median beats
-    median_beats = generate_mb(sig,PRE_MS,POST_MS,fs)
+    median_beats = generate_mb(sig,PRE_MS,POST_MS,fs, window_size=None if beat_type == "Baseline" else 3)
     # Resample
-    mb = [wfdb.processing.resample_sig(mb,fs,TARGET_FS)[0] for mb in median_beats]
+    median_beats = [[wfdb.processing.resample_sig(lead,fs,TARGET_FS)[0] 
+                    for lead in mb]for mb in median_beats]
     # Save
     if out_dir is not None:
-        np.savetxt(
-            out_dir+str(patient.name)+beat_type.lower(),
-            mb,
-            delimiter=',',
-            header=','.join(DEF_LEAD_NAMES)
-        )
-    return mb
+        for n,mb in enumerate(median_beats):
+            np.savetxt(
+                f'{out_dir}{beat_type.lower()}/{patient.name:0>4}_{n:0>4}',
+                np.array(mb).T,
+                delimiter=',',
+                header=','.join(DEF_LEAD_NAMES)
+            )
+    return median_beats
 
 
 # %% read record locations
@@ -90,11 +96,11 @@ p = pd.read_excel(annotation_file,header=9, index_col=0)
 p.rename(columns={'Unnamed: 1': 'Age', 'Unnamed: 2': 'Sex', 'Unnamed: 28': 'Prior MI location'}, inplace=True)
 #p.head(10)
 # ignore patients that are either non existent or with incorrect recordings
-patients_to_ignore = [1,4,5,6,89,28,67,78,103,108]
+patients_to_ignore = [1,4,5,6,89,28,67,78,103,108] + [96,81,48]
 p.drop(index=patients_to_ignore,inplace=True)
 print(p.head(10))
-# if the baseline cathlab 1 is not present use the baseline room file instead
-p['Baseline'] = p['BC1'].fillna(p['BR'])
+# if the baseline room is not present use the baseline from cathlab file instead
+p['Baseline'] = p['BR'].fillna(p['BC1'])
 #split balloon inflation time data
 #p[['D0','D1','D2']] = p['BI1:D0;D1;D2'].str.split(';',n=2,expand=True)
 
@@ -117,12 +123,17 @@ p.rename(columns={'BI1':'Inflation'}, inplace=True)
 # %% 
 # for x in p: if x in training process_ecg(x,baseline,'DIR/train') else process_ecg(x,baseline,'DIR/test)
 OUT_DIR = '/home/user/data/centered_mb_staff/'
+os.makedirs(OUT_DIR+'train/'+'baseline/',exist_ok=True)
+os.makedirs(OUT_DIR+'train/'+'inflation/', exist_ok=True)
+os.makedirs(OUT_DIR+'test/'+'baseline/', exist_ok=True)
+os.makedirs(OUT_DIR+'test/'+'inflation/', exist_ok=True)
 np.random.seed(42)
 p['subdir'] = np.random.random_sample(len(p))
 for idx,x in p.iterrows():
     print(f'{idx}-> len {x["BI1_D"][1]}')
     subdir = 'train/' if x['subdir']<0.8 else 'test/'
     base = process_patient(x,'Baseline',out_dir=OUT_DIR+subdir) 
-    inflation = process_patient(x,'Inflation')
-    plot_ecg_12leads([base,inflation])
+    inflation = process_patient(x,'Inflation',out_dir=OUT_DIR+subdir)
+    print(np.array(base).shape,np.array(inflation).shape)
+    #plot_ecg_12leads(base,row2=inflation, title=['base','inflation'])
 # %%
