@@ -58,7 +58,6 @@ def train_loop(model, lr, weight_decay, device, epochs, train_dl, val_dl, n_show
     return loss_hist, val_loss_hist, time.time()-start_time
 
 def conditioned_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE):
-    start_time = time.time()
     show_epoch = epochs//n_show
     model = model.to(device)
     conditioner = conditioner.to(device)
