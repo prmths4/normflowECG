@@ -80,7 +80,7 @@ for n, ecg_id in tqdm(enumerate(ids)):
         f"{DATA}median_beats/unig/{(ecg_id // 1000) * 1000:05d}/{ecg_id:06d}_medians"
     )
     # filter signal
-    b, a = signal.butter(4, [0.5, 50], btype='band', fs=SF)
+    b, a = signal.butter(4, [0.5, 40], btype='band', fs=SF)
     filtered = signal.filtfilt(b, a, rec.p_signal, axis=0)
     # find peaks
     distance = [

@@ -49,7 +49,7 @@ def generate_mb(sig,pre_ms,post_ms,fs,window_size=None):
         #print('skip last')
     beats = np.stack([sig[:,i-pre:i+post] for i in peaks],axis = 0)
     
-    ws = beats.shape[0] if window_size is None else 3
+    ws = beats.shape[0] if window_size is None else window_size
     mb = np.lib.stride_tricks.sliding_window_view(beats, window_shape=ws, axis=0)
     mb = mb.mean(axis=3)
     
@@ -62,7 +62,7 @@ def process_patient(patient,beat_type,out_dir=None):
     fs = rec.fs
 
     # Filter signal
-    b,a = signal.butter(4, [0.5, 45], btype='band', fs=fs)
+    b,a = signal.butter(4, [0.5, 40], btype='band', fs=fs)
     sig = signal.filtfilt(b,a,rec.p_signal,axis=0)
     # Reorder leads and use 0-vectors for the missing ones
     sig = compute_augmented(sig,rec.sig_name)
@@ -74,7 +74,7 @@ def process_patient(patient,beat_type,out_dir=None):
         sig = sig[:,start+pad:min(end,max_l)] #[s[start+pad:min(end,max_l)] for s in sig]
         #print(len(sig[0]))
     # Generate median beats
-    median_beats = generate_mb(sig,PRE_MS,POST_MS,fs, window_size=None if beat_type == "Baseline" else 3)
+    median_beats = generate_mb(sig,PRE_MS,POST_MS,fs, window_size=None if beat_type == "Baseline" else 5)
     # Resample
     median_beats = [[wfdb.processing.resample_sig(lead,fs,TARGET_FS)[0] 
                     for lead in mb]for mb in median_beats]
