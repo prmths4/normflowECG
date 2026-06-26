@@ -5,7 +5,7 @@ from tqdm import tqdm
 from matplotlib import pyplot as plt
 from src.utils.plot import plot_ecg_12leads
 
-def train_loop(model,lr,weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE):
+def autoenc_train_loop(model,lr,weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE):
     model = model.to(device)
     show_epoch = epochs//n_show
     print(torch.cuda.memory_summary(device=0, abbreviated = True))

@@ -6,7 +6,7 @@ import numpy as np
 from src.utils.plot import *
 from src.data.dataset import getDataLoaders
 from src.models.autoencoder import ECGAutoEncoder
-from src.train.train_autoencoder import train_loop
+from src.train import autoenc_train_loop as train_loop
 
 SEED = 42
 CLASS = 'normal'
