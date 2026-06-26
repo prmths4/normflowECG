@@ -348,14 +348,15 @@ class WideBatchNormConv(torch.nn.Module):
 #### CONDITIONED
 
 class FCCCond(torch.nn.Module):
-    def __init__(self, dim, f_act=nn.ReLU, f_out=nn.Tanh):
+    def __init__(self, dim, f_act=nn.ReLU, f_out=nn.Tanh, pooling=False):
         super().__init__()
         self.pool = nn.MaxPool1d(2)
-        self.conv1 = nn.LazyConv1d(12,3,padding=1) # size preserving 1D conv
-        self.conv2 = nn.Conv1d(12,12,3,padding=1)
-        self.conv3 = nn.Conv1d(12,12,3,padding=1)
+        self.conv1 = nn.LazyConv1d(32,3,padding=1) # size preserving 1D conv
+        self.conv2 = nn.Conv1d(32,128,3,padding=1)
+        self.conv3 = nn.Conv1d(128,128,3,padding=1)
         self.fc1 = nn.LazyLinear(2*dim[0]*dim[1])
         self.fc2 = nn.Linear(2*dim[0]*dim[1], dim[0]*dim[1])
+        self.pool2 = nn.AvgPool1d(2) if pooling else None
         nn.init.zeros_(self.fc2.weight)
         nn.init.zeros_(self.fc2.bias)
         self.f_act = f_act()
@@ -374,6 +375,8 @@ class FCCCond(torch.nn.Module):
         x = self.f_act(self.conv1(x))
         x = self.f_act(self.conv2(x))
         x = self.f_act(self.conv3(x))
+        if(self.pool2 is not None):
+            x = self.pool2(x)
         x = x.flatten(start_dim=1)
         x = self.f_act(self.fc1(x))
         x = self.f_out(self.fc2(x))
