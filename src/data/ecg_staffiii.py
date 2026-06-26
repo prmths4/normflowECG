@@ -14,6 +14,9 @@ DEF_LEAD_NAMES = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'
 TARGET_FS = 100
 PRE_MS = 50
 POST_MS = 350
+NO_PREV_MI = True
+ONLY_LAD = True
+OUT_DIR = '/home/user/data/centered_mb_staff_LAD/'
 
 def compute_augmented(signal, sig_name):
     I = signal[:,0]
@@ -97,6 +100,7 @@ p.rename(columns={'Unnamed: 1': 'Age', 'Unnamed: 2': 'Sex', 'Unnamed: 28': 'Prio
 #p.head(10)
 # ignore patients that are either non existent or with incorrect recordings
 patients_to_ignore = [1,4,5,6,89,28,67,78,103,108] + [96,81,48]
+
 p.drop(index=patients_to_ignore,inplace=True)
 print(p.head(10))
 # if the baseline room is not present use the baseline from cathlab file instead
@@ -112,28 +116,36 @@ min_len = 270
 
 def check_len (y):
     return isinstance(y,list) and int(y[1]) > min_len
-p = p[p['BI1_D'].map(check_len)]# |
-      #p['BI2_D'].map(check_len ) |
+p = p[p['BI1_D'].map(check_len) #|
+      #p['BI2_D'].map(check_len )|
       #p['BI3_D'].map(check_len ) |
       #p['BI4_D'].map(check_len ) 
-      #]
+      ]
 #p = p[['Baseline','BI1','D0','D1','D2']]
 p.rename(columns={'BI1':'Inflation'}, inplace=True)
-
+print(len(p))
+if(NO_PREV_MI):
+    p = p[(p['Prior MI location']=='no')] # & (p['BI1:Occluded artery'].str.contains('LAD'))]
+    print(len(p))
+if(ONLY_LAD):
+    p = p[p['BI1:Occluded artery'].str.contains('LAD')]
+    print(len(p))
 # %% 
 # for x in p: if x in training process_ecg(x,baseline,'DIR/train') else process_ecg(x,baseline,'DIR/test)
-OUT_DIR = '/home/user/data/centered_mb_staff/'
 os.makedirs(OUT_DIR+'train/'+'baseline/',exist_ok=True)
 os.makedirs(OUT_DIR+'train/'+'inflation/', exist_ok=True)
 os.makedirs(OUT_DIR+'test/'+'baseline/', exist_ok=True)
 os.makedirs(OUT_DIR+'test/'+'inflation/', exist_ok=True)
 np.random.seed(42)
 p['subdir'] = np.random.random_sample(len(p))
+tot = 0
 for idx,x in p.iterrows():
     print(f'{idx}-> len {x["BI1_D"][1]}')
     subdir = 'train/' if x['subdir']<0.8 else 'test/'
     base = process_patient(x,'Baseline',out_dir=OUT_DIR+subdir) 
     inflation = process_patient(x,'Inflation',out_dir=OUT_DIR+subdir)
     print(np.array(base).shape,np.array(inflation).shape)
+    tot+=len(inflation)
     #plot_ecg_12leads(base,row2=inflation, title=['base','inflation'])
+print(tot)
 # %%
