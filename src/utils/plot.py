@@ -1,5 +1,6 @@
 # %%
 from matplotlib import pyplot as plt
+from matplotlib import patches as mpatches
 from cycler import cycler
 import numpy as np
 default_lead_names = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6']
@@ -90,9 +91,51 @@ def plot_ecg_12leads(ecgs, row2=None, title=None, colors= None, lead_names=defau
         plt.show()
     plt.clf()
 
+def plot_st_elevation(data, figsize=(16, 7)):
+    COLORS = ['green','red','purple']
+    LABELS = ['normal','mi','generated']
+    BOX_W = 0.11
+    STEP = 0.7
+    n_leads, n_classes, _ = data.shape
+    centres = np.arange(n_leads) * STEP
+ 
+    # x-position of each box: 3 per lead, centred on each lead's centre
+    offsets   = (np.arange(n_classes) - 1) * (BOX_W + 0.04)
+    positions = (centres[:, None] + offsets).ravel()   # shape (36,)
+ 
+    fig, ax = plt.subplots(figsize=figsize)
+ 
+    for c, (color, label) in enumerate(zip(COLORS, LABELS)):
+        ax.boxplot(
+            [data[l, c] for l in range(n_leads)],
+            positions    = positions[c::n_classes],
+            widths       = BOX_W,
+            patch_artist = True,
+            boxprops     = dict(facecolor=color, alpha=0.85, linewidth=0.8, edgecolor=color),
+            medianprops  = dict(color='white', linewidth=1.8),
+            whiskerprops = dict(color=color, linewidth=1.0),
+            capprops     = dict(color=color, linewidth=1.4),
+            flierprops   = dict(marker='o', markerfacecolor=color, markersize=2.5,
+                                alpha=0.4, markeredgewidth=0, linestyle='none'),
+        )
+ 
+    ax.set_xticks(centres)
+    ax.set_xticklabels(default_lead_names, fontsize=10, fontweight='bold')
+    ax.set_xlim(centres[0] - STEP * 0.5, centres[-1] + STEP * 0.5)
+    ax.axhline(0, color='black', linewidth=0.8, alpha=0.4)
+    ax.set_ylabel('ST elevation (mV)')
+    ax.set_title('ST elevation distribution per ECG lead', fontweight='bold')
+    ax.legend(handles=[mpatches.Patch(facecolor=c, label=l) for c, l in zip(COLORS, LABELS)],
+              loc='upper right', fontsize=10, framealpha=0.9, edgecolor='none')
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.grid(axis='y', alpha=0.25, linewidth=0.5)
+    plt.tight_layout()
+    return fig, ax
+
 
 
 if __name__ == '__main__':
+    """
     ecg1 = np.random.randn(12, 500) * 0.5  # simulate 10s at 500 Hz (values in mV)
     ecg2 = np.random.randn(12, 500) * 0.1  # simulate 10s at 500 Hz (values in mV)
     plot_ecg_12leads(ecg1)
@@ -101,6 +144,13 @@ if __name__ == '__main__':
     plot_ecg_12leads(np.append(np.expand_dims(ecg1.T,axis=0),
                                np.expand_dims(ecg2.T,axis=0), axis=0))
     plot_ecg_12leads(ecg1,row2=ecg2)
+    """
+    st_e = np.random.randn(12,3,1000)
+    st_e[:,0,:] *= 0.6
+    st_e[:,1,:] *= 0.3
+    st_e[:,2,:] *= 0.2
+
+    plot_st_elevation(st_e)
     
 # %%
 
