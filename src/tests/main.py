@@ -1,4 +1,5 @@
 # %%
+import ecg_plot
 import copy
 import time
 import torch
@@ -8,7 +9,7 @@ from torchinfo import summary
 from matplotlib import pyplot as plt
 
 from src.data.dataset import getDataLoaders
-from src.train.train import conditioned_train_loop
+from src.train import conditioned_train_loop, st_train_loop
 from src.models.flows import TestNormFlow, CondNormFlow
 from src.models.autoencoder import ECGEncoder
 from src.models.dummy_conditioner import DummyConditioner
@@ -37,6 +38,7 @@ torch.manual_seed(SEED)
 torch.cuda.manual_seed_all(SEED)
 CMB = '/home/user/data/centered_mb_mi_100hz/training'
 ST = '/home/user/data/centered_mb_mi_100hz/statements.csv'
+NOISE_VAR=0.03
 train_dl, val_dl = getDataLoaders(CMB, ST, noise_var=NOISE_VAR, batch_size=BATCH_SIZE, ds_type='test_conditional')
 dim = next(iter(train_dl))[0][0].shape
 sig, lbl = next(iter(train_dl))
@@ -45,7 +47,7 @@ if INTERACTIVE:
     for idx in range(10):
         sig_i = sig[idx]
         lbl_i = lbl[idx]
-        plt.plot(sig_i[0], color="red" if lbl_i == "MI" else "green")
+        plt.plot(sig_i[0])#, color="red" if lbl_i == "MI" else "green")
     plt.show()
 # %% MODELS
 conditioner = ECGEncoder()
@@ -59,18 +61,22 @@ model = CondNormFlow(
     dim,
     5, 
     'ConditionalAffineCouplingBlock',
-    'WideConvCond',
+    #'WideConvCond',
+    'FCCCond',
     5,
     'ConditionalAffineCouplingBlock',
-    'FCCCond',
-    'Inv1x1Conv1D',
-    trainable=False
+    #'FCCCond',
+    'WideConvCond',
+    'InvertibleAffine',#Inv1x1Conv1D',
+    trainable=False,
+    split_mode='alternating',
 )
 #model.load_state_dict(torch.load('/home/user/src/models/pretrained_flow.pt', weights_only=True))
 #summary(model,(64, dim[0],dim[1]),, depth=5)
 
 
 # %% TRAIN WITH SELF CONDITIONING
+"""
 SC_EPOCHS = 100
 n_show = 4
 print(f"beginning {SC_EPOCHS} epochs of conditioning training with lr={LR}, wd={WD}")
@@ -83,12 +89,12 @@ plot_loss(
     val_loss_hist,
     interactive=INTERACTIVE,
     #path = f"{OUT_PATH}{experiment_number}_loss.png"
-)
+)"""
 
 # %% TRAIN WITHOUT CONDITIONING
-NC_EPOCHS = 200
+NC_EPOCHS = 130
 dummy_conditioner = DummyConditioner(DEVICE)
-n_show = 4
+n_show = 10
 print(f"beginning {NC_EPOCHS} epochs of training without conditioning with lr={LR}, wd={WD}")
 training_time = time.time()
 loss_hist, val_loss_hist = conditioned_train_loop(model, dummy_conditioner, lr=LR, weight_decay= WD, device=DEVICE, epochs=NC_EPOCHS, train_dl=train_dl, val_dl=val_dl, n_show=n_show, INTERACTIVE=INTERACTIVE)
@@ -100,15 +106,42 @@ plot_loss(
     interactive=INTERACTIVE,
     #path = f"{OUT_PATH}{experiment_number}_loss.png"
 )
+# %% Sample
+SEED = 0
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+model.eval()
+model.q0.temperature=0.7
+x,_= model.sample(3,context=torch.zeros((3,2,40),device=DEVICE))
+for x_i in x:
+    ecg_plot.plot(x_i.detach().to('cpu').numpy(),sample_rate=100,columns=3)
+    plt.gcf().set_size_inches(4,6)
+# %% Real 
+SEED = 0
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+model.eval()
+x,_ = next(iter(train_dl))
+#x,_= model.sample(3,context=torch.zeros((3,2,40),device=DEVICE))
+for x_i in x[:3]:
+    ecg_plot.plot(x_i.detach().to('cpu').numpy(),sample_rate=100,columns=3)
+    plt.gcf().set_size_inches(4,6)
+
 # %% FINETUNE
+"""
 train_dl, val_dl = getDataLoaders('/home/user/data/centered_mb_staff/train/', ST, noise_var=NOISE_VAR, batch_size=BATCH_SIZE, ds_type='conditional')
 print(f'train size: {len(train_dl)}, val size: {len(val_dl)}')
 F_EPOCHS = 300
 n_show=4
 print(f"beginning {F_EPOCHS} epochs of conditioned training with lr={LR}, wd={WD}")
 loss_hist, val_loss_hist = conditioned_train_loop(model, conditioner, lr=LR, weight_decay= WD, device=DEVICE, epochs=F_EPOCHS, train_dl=train_dl, val_dl=val_dl, n_show=n_show, INTERACTIVE=INTERACTIVE)
-
+"""
 # %%
+"""
 SEED = 0
 random.seed(SEED)
 np.random.seed(SEED)
@@ -137,5 +170,5 @@ for flow in model.flows:
 
 sampled2 = z.cpu().detach()
 plot_ecg_12leads(sampled1,row2=sampled2, title=(['with conditioning','without conditioning']))
-
+"""
 # %%
