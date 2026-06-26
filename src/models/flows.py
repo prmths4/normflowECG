@@ -31,6 +31,8 @@ def get_pmap(type,dim,ch):
             return WideBatchNormConv(ch)
         case 'FCCCond':
             return FCCCond(dim)
+        case 'FCCCondPool':
+            return FCCCond(dim, pooling=True)
         case _:
             raise NotImplementedError
 
@@ -54,20 +56,32 @@ def get_perm(type,dim):
         case _:
             raise NotImplementedError
 
+def get_split_param(split_mode, n):
+    ch = 12
+    match split_mode:
+        case 'channel':
+            return split_mode, ch//2
+        case 'checkerboard':
+            return split_mode, ch
+        case 'alternating':
+            return ('channel',ch//2) if n%2==0 else ('checkerboard',ch)
+        case _:
+            raise NotImplementedError
+
 class CondNormFlow(nf.ConditionalNormalizingFlow):
-    def __init__(self, dim, n_main, main_type, main_pmap, n_fin, fin_type, fin_pmap, perm_type, trainable=False):
+    def __init__(self, dim, n_main, main_type, main_pmap, n_fin, fin_type, fin_pmap, perm_type, trainable=False, split_mode='channel'):
         base = nf.distributions.base.DiagGaussian(dim, trainable=trainable)
         flows = []
 
         for f in range(n_fin):
-            mode,ch = ('channel',6) if f%2==0 else ('checkerboard',12)
+            mode,ch = get_split_param(split_mode,f)#('channel',6) if f%2==0 else ('checkerboard',12)
             param_map = get_pmap(main_pmap,dim,ch)
             flows.append(get_block(main_type,param_map,mode))
             flows.append(get_perm(perm_type,dim))
             flows.append(ActNorm(dim)) 
 
         for f in range(n_main):
-            mode,ch = ('channel',6) if f%2==0 else ('checkerboard',12)
+            mode,ch = get_split_param(split_mode,f) #('channel',6) if f%2==0 else ('checkerboard',12)
             param_map = get_pmap(fin_pmap,dim,ch)
             flows.append(get_block(fin_type,param_map,mode))
             flows.append(get_perm(perm_type,dim))
