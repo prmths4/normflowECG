@@ -38,7 +38,7 @@ PERM_TYPE = CONFIG.get("flow", "PermutationType", fallback='InvertibleAffine')
 N_FIN = CONFIG.getint("flow", "NFinalBlocks", fallback=5)
 FLOW_PRE = CONFIG.get('flow', 'Pretrained', fallback=False)
 SPLIT_MODE = CONFIG.get('flow', 'SplitMode', fallback='alternating')
-SAMP_TEMP = CONFIG.getfloat('flow', 'SamplinigTemperature', fallback=1.)
+SAMP_TEMP = CONFIG.getfloat('flow', 'SamplingTemperature', fallback=1.)
 
 #-------------------- CONDITIONER --------------------------------
 COND_TYPE = CONFIG.get('conditioner', 'Type', fallback='DummyConditioner')
@@ -54,10 +54,10 @@ BATCH_SIZE = CONFIG.getint("train", "BatchSize", fallback=256)
 SEED = CONFIG.getint("train", "Seed", fallback=42)
 
 #----------------------- FINETUNE -----------------------------------
-F_LR = CONFIG.getfloat("train", "LearningRate", fallback=1e-4)
-F_WD = CONFIG.getfloat("train", "WeightDecay", fallback=1e-5)
-F_EPOCHS = CONFIG.getint("train", "Epochs", fallback=150)
-F_BATCH_SIZE = CONFIG.getint("train", "BatchSize", fallback=256)
+F_LR = CONFIG.getfloat("finetune", "LearningRate", fallback=1e-4)
+F_WD = CONFIG.getfloat("finetune", "WeightDecay", fallback=1e-5)
+F_EPOCHS = CONFIG.getint("finetune", "Epochs", fallback=0)
+F_BATCH_SIZE = CONFIG.getint("finetune", "BatchSize", fallback=256)
 
 #------------------------ OUT -------------------------------------
 LOG_FILE = CONFIG.get("out", "LogFile", fallback='log.csv')
