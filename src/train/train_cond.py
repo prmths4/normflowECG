@@ -56,7 +56,7 @@ def conditioned_train_loop(model, conditioner, lr, weight_decay, device, epochs,
                 sampled, _ = model.sample(n_samp, context=c[:3])
                 title = ['condition', 'sample'] if (c.var()!=0 and c.mean()!=0) else ['real', 'sampled']
                 #if(c.var() != 0):
-                plot_ecg_12leads(x[:3].detach().to('cpu'), row2=sampled.detach().cpu(), title=('condition', 'sampled'))
+                plot_ecg_12leads(x[:3].detach().to('cpu'), row2=sampled.detach().cpu(), title=title)
                 #else:
                 #    plot_ecg_12leads(sampled.detach().to('cpu'))
                     
