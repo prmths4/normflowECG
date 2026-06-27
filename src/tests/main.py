@@ -7,39 +7,68 @@ import random
 import numpy as np
 from torchinfo import summary
 from matplotlib import pyplot as plt
-
 from src.data.dataset import getDataLoaders
 from src.train import conditioned_train_loop, st_train_loop
 from src.models.flows import TestNormFlow, CondNormFlow
 from src.models.autoencoder import ECGEncoder
 from src.models.dummy_conditioner import DummyConditioner
-from src.utils.config import * #import config variables (upper case)
 from src.utils.plot import plot_ecg_12leads, plot_loss
 from src.utils.logger import Logger
-# %% setup logger and config
-'''
-#config_override('/home/user/config/default.ini')
-logger = Logger(
-    c.CONFIG,
-    [
-        "besttrainloss",
-        "finaltrainloss",
-        "bestvallos",
-        "finalvallos",
-        "trainigtime",
-    ],
+
+import os
+os.environ['CONFIG_FILE'] = '/home/user/config/dummy_cond'
+from src.utils.config import (
+    SEED,
+    CMB,
+    ST,
+    NOISE_VAR,
+    BATCH_SIZE,
+    INTERACTIVE,
+    DEVICE,
+    LR,
+    WD,
+    EPOCHS,
+    COND_TYPE,
+    N_MAIN,
+    MAIN_PMAP,
+    MAIN_TYPE,
+    FIN_PMAP,
+    FIN_TYPE,
+    PERM_TYPE,
+    N_FIN,
+    SPLIT_MODE,
+    FLOW_PRE,
+    TRAINABLE_DIST,
+    COND_PRE,
+    COND_TRAINABLE,
+    SAMP_TEMP,
 )
-experiment_number = logger.experiment_number
-'''
+# %% setup logger and config
+
+# config_override('/home/user/config/dummy_cond.ini')
+# logger = Logger(
+#    CONFIG,
+#    [
+#        "besttrainloss",
+#        "finaltrainloss",
+#        "bestvallos",
+#        "finalvallos",
+#        "trainigtime",
+#    ],
+# )
+# experiment_number = logger.experiment_number
+
 # %% DATASET
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 torch.cuda.manual_seed_all(SEED)
-CMB = '/home/user/data/centered_mb_mi_100hz/training'
-ST = '/home/user/data/centered_mb_mi_100hz/statements.csv'
-NOISE_VAR=0.03
-train_dl, val_dl = getDataLoaders(CMB, ST, noise_var=NOISE_VAR, batch_size=BATCH_SIZE, ds_type='test_conditional')
+# CMB = '/home/user/data/centered_mb_mi_100hz/training'
+# ST = '/home/user/data/centered_mb_mi_100hz/statements.csv'
+# NOISE_VAR=0.03
+train_dl, val_dl = getDataLoaders(
+    CMB, ST, noise_var=NOISE_VAR, batch_size=BATCH_SIZE, ds_type="test_conditional"
+)
 dim = next(iter(train_dl))[0][0].shape
 sig, lbl = next(iter(train_dl))
 
@@ -47,32 +76,33 @@ if INTERACTIVE:
     for idx in range(10):
         sig_i = sig[idx]
         lbl_i = lbl[idx]
-        plt.plot(sig_i[0])#, color="red" if lbl_i == "MI" else "green")
+        plt.plot(sig_i[0])  # , color="red" if lbl_i == "MI" else "green")
     plt.show()
 # %% MODELS
-conditioner = ECGEncoder()
-conditioner.eval()
-b,_ = next(iter(train_dl))
-c_dim = conditioner.forward(b).shape
-conditioner.train()
-conditioner.load_state_dict(torch.load('/home/user/src/models/pretrained_encoder_final.pt', weights_only=True))
-#encoder.eval() #to prevent training the encoder
+if COND_TYPE == "ECGEncoder":
+    conditioner = ECGEncoder()
+elif COND_TYPE == "DummyConditioner":
+    conditioner = DummyConditioner()
+if COND_PRE:
+    conditioner.load_state_dict(torch.load(COND_PRE, weights_only=True))
+if not COND_TRAINABLE:
+    conditioner.eval()  # to prevent training the encoder
+
 model = CondNormFlow(
     dim,
-    5, 
-    'ConditionalAffineCouplingBlock',
-    #'WideConvCond',
-    'FCCCond',
-    5,
-    'ConditionalAffineCouplingBlock',
-    #'FCCCond',
-    'WideConvCond',
-    'InvertibleAffine',#Inv1x1Conv1D',
-    trainable=False,
-    split_mode='alternating',
+    N_MAIN,
+    MAIN_TYPE,
+    MAIN_PMAP,
+    N_FIN,
+    FIN_TYPE,
+    FIN_PMAP,
+    PERM_TYPE,
+    trainable=TRAINABLE_DIST,
+    split_mode=SPLIT_MODE,
 )
-#model.load_state_dict(torch.load('/home/user/src/models/pretrained_flow.pt', weights_only=True))
-#summary(model,(64, dim[0],dim[1]),, depth=5)
+if FLOW_PRE:
+    model.load_state_dict(torch.load(FLOW_PRE, weights_only=True))
+# summary(model,(64, dim[0],dim[1]),, depth=5)
 
 
 # %% TRAIN WITH SELF CONDITIONING
@@ -92,19 +122,31 @@ plot_loss(
 )"""
 
 # %% TRAIN WITHOUT CONDITIONING
-NC_EPOCHS = 130
-dummy_conditioner = DummyConditioner(DEVICE)
+
 n_show = 10
-print(f"beginning {NC_EPOCHS} epochs of training without conditioning with lr={LR}, wd={WD}")
+print(
+    f"beginning {EPOCHS} epochs of training without conditioning with lr={LR}, wd={WD}"
+)
 training_time = time.time()
-loss_hist, val_loss_hist = conditioned_train_loop(model, dummy_conditioner, lr=LR, weight_decay= WD, device=DEVICE, epochs=NC_EPOCHS, train_dl=train_dl, val_dl=val_dl, n_show=n_show, INTERACTIVE=INTERACTIVE)
-training_time = time.time()-training_time
+loss_hist, val_loss_hist = conditioned_train_loop(
+    model,
+    conditioner,
+    lr=LR,
+    weight_decay=WD,
+    device=DEVICE,
+    epochs=EPOCHS,
+    train_dl=train_dl,
+    val_dl=val_dl,
+    n_show=n_show,
+    INTERACTIVE=INTERACTIVE,
+)
+training_time = time.time() - training_time
 
 plot_loss(
     loss_hist,
     val_loss_hist,
     interactive=INTERACTIVE,
-    #path = f"{OUT_PATH}{experiment_number}_loss.png"
+    # path = f"{OUT_PATH}{experiment_number}_loss.png"
 )
 # %% Sample
 SEED = 0
@@ -113,23 +155,40 @@ np.random.seed(SEED)
 torch.manual_seed(SEED)
 torch.cuda.manual_seed_all(SEED)
 model.eval()
-model.q0.temperature=0.7
-x,_= model.sample(3,context=torch.zeros((3,2,40),device=DEVICE))
+
+x, _ = model.sample(3, context=torch.zeros((3, 2, 40), device=DEVICE))
 for x_i in x:
-    ecg_plot.plot(x_i.detach().to('cpu').numpy(),sample_rate=100,columns=3)
-    plt.gcf().set_size_inches(4,6)
-# %% Real 
+    ecg_plot.plot(
+        x_i.detach().to("cpu").numpy(),
+        sample_rate=100,
+        columns=3,
+        title=f"Sampled signal t={model.q0.temperature}",
+    )
+    plt.gcf().set_size_inches(4, 6)
+
+model.q0.temperature = SAMP_TEMP
+
+x, _ = model.sample(3, context=torch.zeros((3, 2, 40), device=DEVICE))
+for x_i in x:
+    ecg_plot.plot(
+        x_i.detach().to("cpu").numpy(),
+        sample_rate=100,
+        columns=3,
+        title=f"Sampled signal t={model.q0.temperature}",
+    )
+    plt.gcf().set_size_inches(4, 6)
+# %% Real
 SEED = 0
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 torch.cuda.manual_seed_all(SEED)
 model.eval()
-x,_ = next(iter(train_dl))
-#x,_= model.sample(3,context=torch.zeros((3,2,40),device=DEVICE))
+x, _ = next(iter(train_dl))
+# x,_= model.sample(3,context=torch.zeros((3,2,40),device=DEVICE))
 for x_i in x[:3]:
-    ecg_plot.plot(x_i.detach().to('cpu').numpy(),sample_rate=100,columns=3)
-    plt.gcf().set_size_inches(4,6)
+    ecg_plot.plot(x_i.detach().to("cpu").numpy(), sample_rate=100, columns=3)
+    plt.gcf().set_size_inches(4, 6)
 
 # %% FINETUNE
 """
