@@ -132,6 +132,21 @@ def plot_st_elevation(data, figsize=(16, 7)):
     plt.tight_layout()
     return fig, ax
 
+def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue'):
+    ALPHA = 0.4
+    _ , axes = plt.subplots(2, 6, figsize=(17, 8))
+    axes = axes.flatten()
+    t = range(40)
+    for lead,name in enumerate(default_lead_names):
+        ax = axes[lead]
+        ax.set_title(name)
+        ax.axvline(bars[0], color='green', linestyle='--')
+        ax.axvline(bars[1], color='green', linestyle='--')
+        g1_low, g1_high = np.percentile(group1[:,lead,:], [2.5, 97.5], axis=0)
+        ax.fill_between(t,g1_low, g1_high, color=color1, alpha=ALPHA)
+        g2_low, g2_high = np.percentile(group2[:,lead,:], [2.5, 97.5], axis=0)
+        ax.fill_between(t,g2_low, g2_high, color=color2, alpha=ALPHA)
+
 
 
 if __name__ == '__main__':
@@ -144,14 +159,23 @@ if __name__ == '__main__':
     plot_ecg_12leads(np.append(np.expand_dims(ecg1.T,axis=0),
                                np.expand_dims(ecg2.T,axis=0), axis=0))
     plot_ecg_12leads(ecg1,row2=ecg2)
-    """
+    
     st_e = np.random.randn(12,3,1000)
     st_e[:,0,:] *= 0.6
     st_e[:,1,:] *= 0.3
     st_e[:,2,:] *= 0.2
 
     plot_st_elevation(st_e)
+    """
+    g1 = np.random.randn(1000,12,40)
+    g1[:,:,20:30] *= 2
+    g1[:,:,0:10] *=0.5
+    g1[:,3,:] 
+    g2 = np.random.randn(1000,12,40)
+    g2[:,:,10:35] *= 1.7
+    g2[:,:,10:35] -= 0.5
+    g2[:,:,0:10]*=0.28
+    ecg_confidence_band(g1,g2)
     
-# %%
 
 # %%
