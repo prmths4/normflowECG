@@ -91,13 +91,13 @@ def plot_ecg_12leads(ecgs, row2=None, title=None, colors= None, lead_names=defau
         plt.show()
     plt.clf()
 
-def plot_st_elevation(data, figsize=(16, 7)):
+def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
     COLORS = ['green','red','purple']
     LABELS = ['normal','mi','generated']
     BOX_W = 0.11
     STEP = 0.7
-    n_leads, n_classes, _ = data.shape
-    centres = np.arange(n_leads) * STEP
+    n_classes= len(data)
+    centres = np.arange(12) * STEP
  
     # x-position of each box: 3 per lead, centred on each lead's centre
     offsets   = (np.arange(n_classes) - 1) * (BOX_W + 0.04)
@@ -107,7 +107,7 @@ def plot_st_elevation(data, figsize=(16, 7)):
  
     for c, (color, label) in enumerate(zip(COLORS, LABELS)):
         ax.boxplot(
-            [data[l, c] for l in range(n_leads)],
+            [data[c][l] for l in range(12)],
             positions    = positions[c::n_classes],
             widths       = BOX_W,
             patch_artist = True,
@@ -130,9 +130,14 @@ def plot_st_elevation(data, figsize=(16, 7)):
     ax.spines[['top', 'right']].set_visible(False)
     ax.grid(axis='y', alpha=0.25, linewidth=0.5)
     plt.tight_layout()
-    return fig, ax
+    
+    if path is not None:
+        plt.savefig(path)
+    if interactive:
+        plt.show()
+    plt.clf()
 
-def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue'):
+def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue', interactive=True,path=None):
     ALPHA = 0.4
     _ , axes = plt.subplots(2, 6, figsize=(17, 8))
     axes = axes.flatten()
@@ -146,7 +151,12 @@ def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue
         ax.fill_between(t,g1_low, g1_high, color=color1, alpha=ALPHA)
         g2_low, g2_high = np.percentile(group2[:,lead,:], [2.5, 97.5], axis=0)
         ax.fill_between(t,g2_low, g2_high, color=color2, alpha=ALPHA)
-
+    
+    if path is not None:
+        plt.savefig(path)
+    if interactive:
+        plt.show()
+    plt.clf()
 
 
 if __name__ == '__main__':
