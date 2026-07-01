@@ -14,17 +14,19 @@ def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl
     criterion = torch.nn.MSELoss()
     #optimizer = torch.optim.SGD(model.parameters(), lr=6e-4, weight_decay=1e-6)
     for epoch in (pbar := tqdm(range(epochs))):
-        optimizer.zero_grad()
         acc_loss = 0
         samples = 0
 
         for b_num, (y,c) in enumerate(train_dl):
+            optimizer.zero_grad()
             samples += y.shape[0]
             c = c.to(device)
             c = conditioner.forward(c)
             y = y.to(device)
             # Generate samples
-            y_hat, _ = model.sample(y.shape[0], context = c)
+            z = torch.zeros_like(y)
+            y_hat = model.forward(z, context=c)
+            #y_hat, _ = model.sample(y.shape[0], context = c)
             # Compute loss
             loss = criterion(y,y_hat)
             pbar.set_description(f"loss at {b_num}:{loss.detach().to('cpu').data.numpy()}")
@@ -35,33 +37,37 @@ def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl
 
             loss.backward()
             optimizer.step()
-            acc_loss += loss.detach().to("cpu").data.numpy()
+            acc_loss += loss.detach().to("cpu").data * y.shape[0]
             
         # Append loss
         loss_hist = np.append(loss_hist, acc_loss/samples)
 
         # evaluation and plot
         model.eval()
-        acc_val_loss = 0
-        samples = 0
-        for bnum,(x,cond) in enumerate(val_dl):
-            samples += x.shape[0]
-            c = cond.to(device)
-            c = conditioner.forward(c)
-            x = x.to(device)
-            acc_val_loss += model.forward_kld(x,context=c).detach().to("cpu").data.numpy()
+        conditioner.eval()
+        with torch.no_grad():
+            acc_val_loss = 0
+            samples = 0
+            for bnum,(y,cond) in enumerate(val_dl):
+                samples += y.shape[0]
+                c = cond.to(device)
+                c = conditioner.forward(c)
+                y = y.to(device)
+                y_hat,_ = model.sample(y.shape[0], context=c)
+                loss = criterion(y,y_hat)
+                acc_val_loss += loss.detach().to('cpu').data.numpy() * y.shape[0]
 
-        val_loss_hist = np.append(val_loss_hist, acc_val_loss/samples)
-        # Plot samples from learned distribution
-        if show_epoch > 0 and (epoch + 1) % show_epoch == 0 and INTERACTIVE:
-            with torch.no_grad():
+            val_loss_hist = np.append(val_loss_hist, acc_val_loss/samples)
+            # Plot samples from learned distribution
+            if show_epoch > 0 and (epoch + 1) % show_epoch == 0 and INTERACTIVE:
                 n_samp = 3
                 sampled, _ = model.sample(n_samp, context=c[:3])
                 if(c.var() != 0):
-                    plot_ecg_12leads(x[:3].detach().to('cpu'), row2=sampled.detach().cpu(), title=('condition', 'sampled'))
+                    plot_ecg_12leads(y[:3].detach().to('cpu'), row2=sampled.detach().cpu(), title=('condition', 'sampled'))
                 else:
                     plot_ecg_12leads(sampled.detach().to('cpu'))
-                    
+                        
         
         model.train()
+        conditioner.train()
     return loss_hist, val_loss_hist 

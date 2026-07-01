@@ -106,6 +106,7 @@ def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
     fig, ax = plt.subplots(figsize=figsize)
  
     for c, (color, label) in enumerate(zip(COLORS, LABELS)):
+        print(data[c].shape)
         ax.boxplot(
             [data[c][l] for l in range(12)],
             positions    = positions[c::n_classes],
@@ -124,6 +125,7 @@ def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
     ax.set_xlim(centres[0] - STEP * 0.5, centres[-1] + STEP * 0.5)
     ax.axhline(0, color='black', linewidth=0.8, alpha=0.4)
     ax.set_ylabel('ST elevation (mV)')
+    ax.set_ylim(-0.5,0.5)
     ax.set_title('ST elevation distribution per ECG lead', fontweight='bold')
     ax.legend(handles=[mpatches.Patch(facecolor=c, label=l) for c, l in zip(COLORS, LABELS)],
               loc='upper right', fontsize=10, framealpha=0.9, edgecolor='none')
@@ -137,9 +139,9 @@ def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
         plt.show()
     plt.clf()
 
-def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue', interactive=True,path=None):
+def ecg_confidence_band(real, generated, bars=(10,30) ,color1='red', color2='blue', interactive=True,path=None):
     ALPHA = 0.4
-    _ , axes = plt.subplots(2, 6, figsize=(17, 8))
+    fig , axes = plt.subplots(2, 6, figsize=(17, 8))
     axes = axes.flatten()
     t = range(40)
     for lead,name in enumerate(default_lead_names):
@@ -147,11 +149,22 @@ def ecg_confidence_band(group1, group2, bars=(10,30) ,color1='red', color2='blue
         ax.set_title(name)
         ax.axvline(bars[0], color='green', linestyle='--')
         ax.axvline(bars[1], color='green', linestyle='--')
-        g1_low, g1_high = np.percentile(group1[:,lead,:], [2.5, 97.5], axis=0)
+        g1_low, g1_high = np.percentile(real[:,lead,:], [2.5, 97.5], axis=0)
         ax.fill_between(t,g1_low, g1_high, color=color1, alpha=ALPHA)
-        g2_low, g2_high = np.percentile(group2[:,lead,:], [2.5, 97.5], axis=0)
+        g2_low, g2_high = np.percentile(generated[:,lead,:], [2.5, 97.5], axis=0)
         ax.fill_between(t,g2_low, g2_high, color=color2, alpha=ALPHA)
-    
+    legend_handles = [
+    mpatches.Patch(color=color1, alpha=ALPHA, label='real'),
+    mpatches.Patch(color=color2, alpha=ALPHA, label='generated'),
+    plt.Line2D([0], [0], color='green', linestyle='--', linewidth=1.6,
+               dashes=(5, 3), label='st segment'),]
+    fig.legend(
+        handles=legend_handles,
+        loc='upper center',
+        ncol=3,
+        fontsize=13,
+    )
+
     if path is not None:
         plt.savefig(path)
     if interactive:
@@ -169,13 +182,15 @@ if __name__ == '__main__':
     plot_ecg_12leads(np.append(np.expand_dims(ecg1.T,axis=0),
                                np.expand_dims(ecg2.T,axis=0), axis=0))
     plot_ecg_12leads(ecg1,row2=ecg2)
+
+    st_e = np.random.randn(3,12,10000)
     
-    st_e = np.random.randn(12,3,1000)
-    st_e[:,0,:] *= 0.6
-    st_e[:,1,:] *= 0.3
-    st_e[:,2,:] *= 0.2
+    st_e[0,:,:] += 1
+    st_e[1,:,:] -= 2
+    st_e[2,:,:] *= 0.2
 
     plot_st_elevation(st_e)
+    
     """
     g1 = np.random.randn(1000,12,40)
     g1[:,:,20:30] *= 2

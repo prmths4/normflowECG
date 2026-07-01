@@ -45,9 +45,37 @@ class ECGCond(Dataset):
             out_norm = self.transform(out_norm)
 
         return out_mi,out_norm
+ 
+class ECGUncCond(Dataset):
+    def __init__(self, data_folder, statements, transform=None):
+        self.statements = pd.read_csv(statements, sep=",")
+        self.dir = data_folder
+        subfolder = data_folder.split('/')[-2]
+        self.signals_mi = self.statements[(self.statements['statement']=='MI') & (self.statements['subfolder']==subfolder)].reset_index()['ecg_id']
+        self.signals_norm = self.statements[(self.statements['statement']=='NORM') & (self.statements['subfolder']==subfolder)].reset_index()['ecg_id']
+        self.signals_norm = self.signals_norm.sample(frac=1)
+        self.transform = transform
+
+    def __len__(self):
+        return len(self.signals_mi)-1
+
+    def __getitem__(self, idx):
+        path_mi = os.path.join(self.dir, f'{self.signals_mi[idx]:0>6}_medians')
+        path_norm = os.path.join(self.dir, f'{self.signals_norm[idx]:0>6}_medians')
+
+        signal = np.loadtxt(path_mi, delimiter=",", skiprows=1).T
+        condition = np.loadtxt(path_norm, delimiter=',', skiprows=1).T
         
+        out = torch.FloatTensor(signal)
+        condition = torch.FloatTensor(condition)
+
+        if self.transform:
+            out = self.transform(out)
+            condition = self.transform(condition)
+
+        return out, condition 
     
-class TestCondDataset(Dataset):
+class SelfCondDataset(Dataset):
     def __init__(self, data_folder, statements, transform=None):
         self.statements = pd.read_csv(statements, sep=",")
         self.dir = data_folder
@@ -131,10 +159,12 @@ def getDataLoaders(
     match(ds_type):
         case 'normal':
             dataset_class = ECGDataset
-        case 'test_conditional':
-            dataset_class = TestCondDataset
+        case 'self_conditional':
+            dataset_class = SelfCondDataset
         case 'conditional':
             dataset_class = ECGCond
+        case 'uncorrelated_conditional':
+            dataset_class = ECGUncCond
 
         case _:
             raise NotImplementedError
@@ -160,8 +190,8 @@ def getDataLoaders(
 #    v.append(x.unsqueeze(0))
 # val_ds = torch.cat(v, dim=0)
 if __name__ == "__main__":
-    DATA = "/home/user/data/centered_mb_all_500hz/"
-    train_dl, val_dl = getDataLoaders(DATA + "training/", DATA + "statements.csv")
+    DATA = "/home/user/data/centered_mb_all_100hz/"
+    train_dl, val_dl = getDataLoaders(DATA + "training/", DATA + "statements.csv", ds_type='uncorrelated_conditional')
 
     sig, lbl = next(iter(train_dl))
     for idx in range(10):
@@ -169,3 +199,5 @@ if __name__ == "__main__":
         lbl_i = lbl[idx]
         plt.plot(sig_i[0], color="red" if lbl_i == "MI" else "green")
     plt.show()
+
+# %%

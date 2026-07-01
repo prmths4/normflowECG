@@ -50,7 +50,7 @@ class Logger():
                 ["out.ExperimentNotes","data.SampleFrequency", "data.ECGClass"]
                 + [
                     section + "." + key
-                    for section in ["preprocessing", "train", "flow"]
+                    for section in ["preprocessing", "train", "flow","finetune"]
                     for key in self.config[section]
                 ])
             #print(self.logged_configs)

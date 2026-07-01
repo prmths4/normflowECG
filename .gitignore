@@ -3,3 +3,4 @@
 data/*
 src/tests/*/
 **/__pycache__
+out/*
