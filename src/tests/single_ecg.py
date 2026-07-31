@@ -16,49 +16,12 @@ from src.train.train import train_loop
 from src.data.dataset import getDataLoaders
 from src.utils.plot import plot_ecg_12leads, plot_loss
 from src.models.flows import TestNormFlow, TestMultiscaleFlow, TestGlow
-
-defaultconfig = "/home/user/config/default.ini"
-customconfig = "/home/user/src/tests/test500.ini"
-config = configparser.ConfigParser()
-if len(sys.argv) > 1 and "ipykernel" not in sys.argv[0]:
-    config.read([defaultconfig, sys.argv[1]])
-    INTERACTIVE = False
-else:
-    config.read([defaultconfig, customconfig])
-    config["out"]["SkipDuplicates"] = "False"
-    INTERACTIVE = True
-
-
-SF = config.getint("data", "SampleFrequency")
-CLASS = config.get("data", "ECGClass")
-DATA = config.get(
-    "data", "DataFolder", fallback=f"/home/user/data/centered_mb_{CLASS}_{SF}hz/"
-)
-CMB = config.get("data", "TrainSubfolder", fallback=DATA + "training/")
-ST = config.get("data", "StatementsFile", fallback=DATA + "statements.csv")
-BATCH_SIZE = config.getint("train", "BatchSize")
-NOISE_VAR = config.getfloat("preprocessing", "NoiseVariance")
-TRAINABLE_DIST = config.getboolean("flow", "TrainableBaseDistribution")
-N_MAIN = config.getint("flow", "NMainBlocks")
-MAIN_TYPE = config.get("flow", "MainBlockType")
-MAIN_PMAP = config.get("flow", "MainParamMap")
-FIN_PMAP = config.get("flow", "FinalParamMap")
-FIN_TYPE = config.get("flow", "FinalBlockType")
-PERM_TYPE = config.get("flow", "PermutationType")
-N_FIN = config.getint("flow", "NFinalBlocks")
-LR = config.getfloat("train", "LearningRate")
-WD = config.getfloat("train", "WeightDecay")
-EPOCHS = config.getint("train", "Epochs")
-DEVICE = torch.device(config.get("train", "Device"))
-# NOTES = config.get("out", "ExperimentNotes")
-LOG_FILE = config.get("out", "LogFile")
-OUT_PATH = config.get("out", "OutputDirectory")
-SEED = config.getint("train", "Seed")
-SKIP_DUP = config.getboolean("out", "SkipDuplicates")
+os.environ["CONFIG_FILE"] = "/home/user/config/default.ini"
+from src.utils.config import SEED,CMB,ST,NOISE_VAR,BATCH_SIZE,INTERACTIVE,N_MAIN,MAIN_TYPE,MAIN_PMAP,N_FIN,FIN_TYPE,FIN_PMAP,PERM_TYPE,TRAINABLE_DIST,LR, WD, DEVICE, EPOCHS,CONFIG, SF, OUT_PATH
 FILTER_SIGNAL = False
 
 logger = Logger(
-    config,
+    CONFIG,
     [
         "besttrainloss",
         "finaltrainloss",

@@ -99,7 +99,7 @@ class TestNormFlow(nf.NormalizingFlow):
             mode = 'channel' if f%2==0 else 'checkerboard'
             ch = 6 if mode == 'channel' else 12
             param_map = get_pmap(main_pmap,dim,ch)
-            flows.append(get_block(main_type,param_map, split_mode=mode))
+            flows.append(get_block(main_type,param_map, mode=mode))
             flows.append(get_perm(perm_type,dim))
             flows.append(nf.flows.ActNorm(dim)) 
 

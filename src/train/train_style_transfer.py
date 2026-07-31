@@ -3,7 +3,7 @@ import numpy as np
 from tqdm import tqdm
 from src.utils.plot import plot_ecg_12leads
 
-def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE):
+def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl, val_dl, n_show, INTERACTIVE,sampling_mode='zero'):
     show_epoch = epochs//n_show
     model = model.to(device)
     conditioner = conditioner.to(device)
@@ -24,9 +24,21 @@ def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl
             c = conditioner.forward(c)
             y = y.to(device)
             # Generate samples
-            z = torch.zeros_like(y)
-            y_hat = model.forward(z, context=c)
-            #y_hat, _ = model.sample(y.shape[0], context = c)
+
+            if sampling_mode == 'zero':
+                z = torch.zeros_like(y)
+                y_hat = model.forward(z, context=c)
+            elif sampling_mode == 'stochastic':
+                #model.q0.temperature= 0.5
+                y_hat, _ = model.sample(y.shape[0], context = c)
+                #model.q0.temperature=1.
+            elif sampling_mode == 'reduced stochastic':
+                model.q0.temperature =0.5
+                y_hat, _= model.sample(y.shape[0], context = c)
+                model.q0.temperature = 1.
+            else:
+                raise NotImplementedError
+
             # Compute loss
             loss = criterion(y,y_hat)
             pbar.set_description(f"loss at {b_num}:{loss.detach().to('cpu').data.numpy()}")
@@ -49,13 +61,14 @@ def st_train_loop(model, conditioner, lr, weight_decay, device, epochs, train_dl
             acc_val_loss = 0
             samples = 0
             for bnum,(y,cond) in enumerate(val_dl):
-                samples += y.shape[0]
                 c = cond.to(device)
                 c = conditioner.forward(c)
                 y = y.to(device)
                 y_hat,_ = model.sample(y.shape[0], context=c)
                 loss = criterion(y,y_hat)
-                acc_val_loss += loss.detach().to('cpu').data.numpy() * y.shape[0]
+                if not loss.isnan():
+                    samples += y.shape[0]
+                    acc_val_loss += loss.detach().to('cpu').data.numpy() * y.shape[0]
 
             val_loss_hist = np.append(val_loss_hist, acc_val_loss/samples)
             # Plot samples from learned distribution

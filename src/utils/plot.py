@@ -91,7 +91,7 @@ def plot_ecg_12leads(ecgs, row2=None, title=None, colors= None, lead_names=defau
         plt.show()
     plt.clf()
 
-def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
+def plot_st_elevation(data, figsize=(12, 6), interactive=True, path=None):
     COLORS = ['green','red','purple']
     LABELS = ['normal','mi','generated']
     BOX_W = 0.11
@@ -139,9 +139,9 @@ def plot_st_elevation(data, figsize=(16, 7), interactive=True, path=None):
         plt.show()
     plt.clf()
 
-def ecg_confidence_band(real, generated, bars=(10,30) ,color1='red', color2='blue', interactive=True,path=None):
+def ecg_confidence_band(real, generated, figsize = (12,5.5),bars=(10,30) ,color1='red', color2='blue', interactive=True,path=None):
     ALPHA = 0.4
-    fig , axes = plt.subplots(2, 6, figsize=(17, 8))
+    fig , axes = plt.subplots(2, 6, figsize=figsize)
     axes = axes.flatten()
     t = range(40)
     for lead,name in enumerate(default_lead_names):

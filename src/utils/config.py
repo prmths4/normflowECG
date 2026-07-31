@@ -21,7 +21,7 @@ def get_and_update(section, key, fallback=None, type=str):
             return CONFIG.get(section,key)
 
 
-if len(sys.argv) > 1 and "ipykernel" not in sys.argv[0]:
+if len(sys.argv) > 1 and "kernel" not in sys.argv[0]:
     config_file =sys.argv[1]
     INTERACTIVE = False
 else:
@@ -76,7 +76,8 @@ F_WD = get_and_update("finetune", "WeightDecay", fallback='1e-5', type='float')
 F_EPOCHS = get_and_update("finetune", "Epochs", fallback='0', type = 'int')
 F_BATCH_SIZE = get_and_update("finetune", "BatchSize", fallback='256', type='int')
 F_SAVE = get_and_update('finetune', 'Save', fallback='False', type='boolean')
-
+FT_DS = get_and_update('finetune', 'Dataset', fallback="/home/user/data/centered_mb_staff/")
+SAMPLING = get_and_update('finetune', 'SamplingMode', fallback='stochastic')
 #------------------------ OUT -------------------------------------
 LOG_FILE = get_and_update("out", "LogFile", fallback='log.csv')
 OUT_PATH = get_and_update("out", "OutputDirectory", fallback='/home/user/out/test/')

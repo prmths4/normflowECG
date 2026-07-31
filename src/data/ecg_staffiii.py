@@ -14,9 +14,9 @@ DEF_LEAD_NAMES = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'
 TARGET_FS = 100
 PRE_MS = 50
 POST_MS = 350
-NO_PREV_MI = True
-ONLY_LAD = True
-OUT_DIR = '/home/user/data/centered_mb_staff_LAD/'
+NO_PREV_MI = False #True
+ONLY_LAD = False #True
+OUT_DIR = '/home/user/data/centered_mb_staff/'
 
 def compute_augmented(signal, sig_name):
     I = signal[:,0]
@@ -30,6 +30,13 @@ def compute_augmented(signal, sig_name):
                 out.append(I - II / 2)
             case 'aVF':
                 out.append(II - I / 2)
+            case 'III':
+                idx = sig_name.index(lead)
+                s = signal[:,idx]
+                if np.isnan(s).any():
+                    out.append(II-I)
+                else:
+                    out.append(s)
             case _:
                 idx = sig_name.index(lead)
                 out.append(signal[:,idx])
