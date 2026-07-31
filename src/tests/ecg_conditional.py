@@ -99,6 +99,9 @@ logger.log(
     logged_values
 )
 # %%
+train_dl, val_dl = getDataLoaders(
+    CMB, ST, noise_var=0, batch_size=3, ds_type="self_conditional"
+)
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
@@ -108,7 +111,7 @@ model.eval()
 _,context = next(iter(train_dl))#np.random.randn(2, 40) * 0.5  # simulate 10s at 500 Hz (values in mV)
 c1 = conditioner(context[:3].to(DEVICE))
 c2 = torch.zeros_like(c1)
-
+model.q0.temperatere = 0.5
 gauss_sample,log_q = model.q0(3, context = c2)
 z = copy.deepcopy(gauss_sample)
 for flow in model.flows:
@@ -116,9 +119,8 @@ for flow in model.flows:
 
 sampled1 = z.cpu().detach()
 #sampled = model.inverse(gauss_sample,c1).cpu().detach()
-plot_ecg_12leads(context[:3],title=('context'))
-plot_ecg_12leads(sampled1,title=('sampled'))
-# %%
+#plot_ecg_12leads(context[:3],title=('context'))
+#plot_ecg_12leads(sampled1,title=('sampled'))
 #sampled, _ = model.sample(2, context=c[:2])
 
 z = copy.deepcopy(gauss_sample)
@@ -126,12 +128,12 @@ for flow in model.flows:
     z, _ = flow(z,context=c2)
 
 sampled2 = z.cpu().detach()
-plot_ecg_12leads(sampled2, title=('without conditioning'))
+#plot_ecg_12leads(sampled2, title=('without conditioning'))
 
-for n,x_i in enumerate(real[:3]):
+for n,x_i in enumerate(context[:3]):
     ecg_plot.plot(x_i.detach().to("cpu").numpy(), sample_rate=100, columns=3,title=f'real {n}')
     plt.gcf().set_size_inches(4, 6)
-    plt.savefig(f'{OUT_PATH}out_real_{n}.pdf')
+    plt.savefig(f'{OUT_PATH}out_context_{n}.pdf')
 for n,x_i in enumerate(sampled1[:3]):
     ecg_plot.plot(x_i.detach().to("cpu").numpy(), sample_rate=100, columns=3,title=f'sampled {n}')
     plt.gcf().set_size_inches(4, 6)
@@ -142,7 +144,7 @@ for n,x_i in enumerate(sampled2[:3]):
     plt.savefig(f'{OUT_PATH}out_wc_{n}.pdf')
 # %%
 train_dl, val_dl = getDataLoaders(
-    CMB, ST, noise_var=0, batch_size=1, ds_type="uncorrelated_conditional"
+    CMB, ST, noise_var=0, batch_size=1, ds_type="self_conditional"
 )
 model.q0.temperature = SAMP_TEMP
 
